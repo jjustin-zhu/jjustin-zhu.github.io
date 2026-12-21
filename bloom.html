@@ -5,8 +5,13 @@
 main{width:min(94vw,65svh,510px);padding:12px 0}header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:2%}header{margin-bottom:14px}h1{margin:0;font:italic bold clamp(24px,5vh,40px) Georgia;color:#ffda90}small{color:#99caba;letter-spacing:2px;font-size:11px}
 #field{width:68%;border-radius:17px;border:2px solid #47716f;background:#0c1b25;box-shadow:0 16px 44px #06111c66}aside{width:29%;align-self:stretch;display:flex;flex-direction:column;justify-content:space-evenly;color:#abd1c8;font-size:13px}b{display:block;font: bold clamp(19px,4vh,32px) monospace;color:#fff7df}#next{width:100%;background:#ffffff09;border-radius:12px}
 button{cursor:pointer;touch-action:manipulation;border:1px solid #ffffff20;border-radius:12px;color:#fff8dd;background:#2c454f;font:bold 15px system-ui;padding:11px 5px;user-select:none}button:active{background:#497268}#play{background:#ffda90;color:#193436;padding:10px 16px}nav{margin-top:14px}nav button{flex:1;font-size:21px}nav button:last-child{flex:1.6;font-size:15px;background:#317562}footer{color:#b6d2ca;text-align:center;font-size:12px;margin-top:12px;line-height:1.7}
+#modes{display:flex;gap:6px;margin-bottom:8px}#modes>*{flex:1}button[aria-pressed=true]{background:#ffda90;color:#132333}
+#mission{margin-bottom:8px;font-size:13px;color:#bbe6d6}select{background:#243b46;color:white;border:0;padding:7px;border-radius:8px}summary{cursor:pointer}details{line-height:1.7}#magic{padding:6px;color:#ffda90}#magic:disabled{opacity:.6}main{width:min(94vw,56svh,510px)}body:has(#mission:not([hidden])) main{width:min(95vw,51svh,480px)}#status{padding:6px 0}aside{min-width:0}b{font-size:clamp(17px,3vh,27px)}
 </style>
 <main><header><div><small>JUSTIN ZHU　/　花落</small><h1>Bloom Drop</h1></div><button id="play">开始游戏</button></header>
+<div id="modes"><button id="classic" aria-pressed="true">经典</button><button id="quest">障碍闯关</button></div>
+<div id="mission" hidden><select id="stage" aria-label="选择关卡"></select> <button id="magic"></button>
+<div id="status"></div><details><summary>障碍图鉴与特殊花</summary>每落一组扣一步，清空障碍过关。填满横行直接摧毁整行。四朵同色上下左右相连，对相邻障碍造成一点伤害，六朵两点，八朵三点。连锁额外加伤，最多加两点。<br><div id="guide"></div>藤蔓最多八块。第50关倒计时结束即失败。<br>一次连起5至10朵，依次获得横行、竖列、九格、十字、5×5、同色特殊花，保留最强一枚。点击特殊花再点棋盘使用，不扣步数。再次点击按钮取消。</details></div>
 <section><canvas id="field" width="432" height="720"></canvas><aside>
 <div>下一组<canvas id="next" width="192" height="144"></canvas></div>
 <div>得分<b id="points"></b></div><div>最高分<b id="record"></b></div><div>消行<b id="rows"></b></div><div>等级<b id="level"></b></div>
@@ -17,11 +22,150 @@ button{cursor:pointer;touch-action:manipulation;border:1px solid #ffffff20;borde
 const $=id=>document.getElementById(id),ctx=$('field').getContext('2d'),preview=$('next').getContext('2d'),colors=['','#ff9286','#ffd36e','#79dfb7','#bba2ff','#76ccfa'],empty=()=>Array(9).fill(0)
 let grid,p,q,x,y,score,lines,state,timer,best=0
 try{best=+localStorage.bloomBest||0}catch{}
+const types=['石头','铁块','炸弹','藤蔓','定时炸弹','冰块','彩石','金刚石','黑洞','基岩']
+const rules=['相邻消除可破坏','需要两点伤害','破坏后引爆周围九格','每五步向空位扩散','十步后变成四块石头，优先拆除','破冰后释放一朵花','用相同颜色消除','需要三点伤害','吸收正上方三朵花后消失','填满所在行或使用特殊花']
+const icons=['岩','铁','爆','藤','时','冰','◆','钻','涡','▧']
+let stage=0,unlocked=1,left=0,turn=0,power=0,aim=false,cleared=0
+try{unlocked=Math.min(100,+localStorage.bloomStage||1);cleared=+localStorage.bloomClear||0}catch{}
+function rock(t){return {t,h:[1,2,1,1,10,1,1,3,3,1][t],c:1+Math.floor(Math.random()*5)}}
+const block=v=>typeof v==='object',count=()=>grid.flat().filter(block).length
+function menu(){
+$('stage').innerHTML=Array.from({length:100},(_,i)=>'<option '+(i>=unlocked?'disabled':'')+' value="'+(i+1)+'">'+(i<cleared?'✓ ':'')+'第 '+(i+1)+' 关 · '+types[Math.floor(i/10)]+'</option>').join('')
+$('stage').value=stage||unlocked
+}
+function setup(){
+turn=power=0;aim=false
+$('mission').hidden=!stage
+if(!stage)return
+let chapter=Math.floor((stage-1)/10),n=stage===10?20:stage===30?14:5+Math.floor((stage-1)*.14)+(stage-1)%10
+left=stage===10?25:stage===30?30:20+Math.ceil((n-5)*.8)+chapter
+if(stage===50){n=6;left=10}
+let seed=stage*139,rand=()=>((seed=seed*16807%2147483647)/2147483647)
+let cells=[]
+for(let r=14;r>=9;r--){
+let cols=[0,1,2,3,4,5,6,7,8]
+for(let i=0;i<6;i++)cells.push([r,cols.splice(Math.floor(rand()*cols.length),1)[0]])
+}
+cells.slice(0,n).forEach(([r,c],i)=>{
+let t=stage===50?(i===0?4:0):stage===10?(i<5?1:0):stage===100?i%10:i===0||i%4===0?chapter:Math.floor(rand()*(chapter+1))
+if(stage!==100&&t===3&&i>4)t=0
+if(stage!==100&&t===4&&i>2)t=2
+if(stage!==100&&t===8&&i>12)t=5
+grid[r][c]=rock(t)
+})
+
+menu()
+}
+const dirs=[[0,1],[0,-1],[1,0],[-1,0]]
+function settle(){
+for(let c=0;c<9;c++){
+let bottom=14
+for(let r=14;r>=0;r--){
+let v=grid[r][c]
+if(block(v)){bottom=r-1;continue}
+if(!v)continue
+grid[r][c]=0
+let sink=grid[bottom+1]?.[c]
+if(sink?.t===8){if(!--sink.h)grid[++bottom][c]=0}
+else grid[bottom--][c]=v
+}
+}}
+function smash(hits){
+let queue=[...hits]
+for(let [k,d] of queue){
+let r=Math.floor(k/9),c=k%9,v=grid[r][c]
+if(!v)continue
+if(block(v)){
+if(d<99&&([8,9].includes(v.t)||(v.h-=d)>0))continue
+score+=25
+if(v.t===2)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(grid[r+i]?.[c+j])queue.push([k+i*9+j,99])
+}
+grid[r][c]=v.t===5&&d<99?v.c:0
+}
+settle()
+}
+function puzzle(){
+for(let chain=1;;chain++){
+let hits=new Map,seen=new Set,n=0,flowers=0
+grid.forEach((row,r)=>{
+if(row.every(Boolean)){n++;row.forEach((v,c)=>hits.set(r*9+c,99))}
+row.forEach((v,c)=>{
+let k=r*9+c
+if(!v||block(v)||seen.has(k))return
+let group=[k],near=new Set;seen.add(k)
+for(let a of group)for(let [dx,dy] of dirs){
+let x=a%9+dx,y=Math.floor(a/9)+dy,z=y*9+x,b=grid[y]?.[x]
+if(b===v&&!seen.has(z)){seen.add(z);group.push(z)}
+if(block(b)&&(b.t!==6||b.c===v))near.add(z)
+}
+let m=group.length
+if(m<4)return
+if(m>=5)power=Math.max(power,Math.min(10,m))
+group.forEach(a=>hits.set(a,99))
+for(let z of near)hits.set(z,(hits.get(z)||0)+(m>=8?3:m>=6?2:1)+Math.min(chain-1,2))
+})})
+if(!hits.size)break
+for(let [k] of hits)if(!block(grid[Math.floor(k/9)][k%9]))flowers++
+score+=chain*(100*n*n+10*flowers);lines+=n;smash(hits)
+}}
+function hazards(){
+let vines=[],bombs=[]
+grid.forEach((row,r)=>row.forEach((v,c)=>{
+if(v.t===3&&turn%5===0)vines.push([r,c])
+if(v.t===4&&!--v.h)bombs.push([r,c])
+}))
+for(let [r,c] of bombs){
+if(stage===50){state='over';return}
+grid[r][c]=rock(0)
+let free=[]
+grid.forEach((row,y)=>row.forEach((v,x)=>{if(!v&&y>=6)free.push([y,x])}))
+free.sort(([a,b],[d,e])=>Math.abs(a-r)+Math.abs(b-c)-Math.abs(d-r)-Math.abs(e-c))
+for(let [y,x] of free.slice(0,3))grid[y][x]=rock(0)
+}
+for(let [r,c] of vines){
+if(grid.flat().filter(v=>v.t===3).length>=8)break
+for(let [dx,dy] of dirs)if(r+dy>=8&&grid[r+dy]?.[c+dx]===0){grid[r+dy][c+dx]=rock(3);break}
+}
+if(state==='run')puzzle()
+}
+function finish(){
+if(!count()){
+state='won';cleared=Math.max(stage,cleared);unlocked=Math.max(unlocked,Math.min(100,stage+1))
+try{localStorage.bloomStage=unlocked;localStorage.bloomClear=cleared}catch{}
+menu()
+}else if(!left)state='over'
+}
+const powers=['','','','','','横行','竖列','九格','十字','5×5','同色']
+$('magic').onclick=()=>{if(power&&state==='run'){aim=!aim;draw();schedule()}}
+$('field').onclick=e=>{
+if(!aim||state!=='run')return
+let box=e.target.getBoundingClientRect(),a=Math.floor((e.clientX-box.left)*9/box.width),b=Math.floor((e.clientY-box.top)*15/box.height),target=grid[b]?.[a]
+if(power===10&&(!target||block(target)))return
+let hits=new Map
+grid.forEach((row,r)=>row.forEach((v,c)=>{
+let i=Math.abs(a-c),j=Math.abs(b-r)
+if([false,false,false,false,false,!j,!i,i<=1&&j<=1,!i||!j,i<=2&&j<=2,v===target||v?.c===target][power])hits.set(r*9+c,99)
+}))
+aim=false;power=0;smash(hits);puzzle();finish();draw();schedule()
+}
+function tile(i,j,v){
+let X=i*48,Y=j*48
+ctx.fillStyle=['#647582','#75899d','#ce693e','#39835b','#bb4252','#6cb9cc',colors[v.c],'#786ab0','#392c67','#493f38'][v.t]
+ctx.fillRect(X+2,Y+2,44,44)
+ctx.fillStyle=v.t===6?'#132333':'white';ctx.textAlign='center';ctx.font='bold 20px sans-serif'
+ctx.fillText(icons[v.t]+([1,4,7,8].includes(v.t)?v.h:''),X+24,Y+31)
+}
+function change(n){stage=n;$('classic').setAttribute('aria-pressed',!n);$('quest').setAttribute('aria-pressed',!!n);init('ready')}
+$('quest').onclick=()=>change(unlocked)
+$('classic').onclick=()=>change(0)
+$('stage').onchange=e=>change(+e.target.value)
+$('guide').innerHTML=types.map((t,i)=>icons[i]+' '+t+' · '+rules[i]).join('<br>')
+
 function piece(){return [[[0,0],[1,0]],[[0,0],[1,0],[0,1]],[[0,0],[1,0],[2,0]]][Math.floor(Math.random()*3)].map(a=>[...a,1+Math.floor(Math.random()*5)])}
 function fits(X,Y,s=p){return s.every(([i,j])=>grid[Y+j]?.[X+i]===0)}
 function spawn(){p=q;q=piece();x=3;y=0;if(!fits(x,y))state='over'}
 function init(mode){grid=Array.from({length:15},empty);score=lines=0;state=mode;q=piece();spawn()
-if(mode==='ready'){grid[14]=[3,3,1,1,0,0,2,4,4];grid[13]=[3,5,2,0,0,0,0,4,2];grid[12][0]=5;p=[[0,0,1],[1,0,2],[0,1,1]];y=3}
+setup();if(stage){p=[[0,0,1],[1,0,1],[0,1,2]];y=0}else if(mode==='ready'){grid[14]=[3,3,1,1,0,0,2,4,4];grid[13]=[3,5,2,0,0,0,0,4,2];grid[12][0]=5;p=[[0,0,1],[1,0,2],[0,1,1]];y=3}
 draw();schedule()}
 function resolve(){
 for(let chain=1;;chain++){
@@ -38,11 +182,11 @@ for(let c=0;c<9;c++){let col=grid.map((r,i)=>remove.has(i*9+c)?0:r[c]).filter(Bo
 for(let r=14;r>=0;r--)grid[r][c]=col.pop()||0}
 }}
 function lock(){for(let [i,j,v] of p)grid[y+j][x+i]=v
-score+=5;resolve();if(score>best){best=score;try{localStorage.bloomBest=best}catch{}}spawn();schedule()}
-function schedule(){clearTimeout(timer);if(state==='run')timer=setTimeout(()=>{act(3);schedule()},Math.max(180,850-55*Math.floor(score/600)))}
-function toggle(){if(state==='ready'||state==='over')return init('run')
+score+=5;if(stage){left--;turn++;settle();puzzle();if(count())hazards();finish();if(state==='run')spawn();draw();schedule();return}resolve();if(score>best){best=score;try{localStorage.bloomBest=best}catch{}}spawn();schedule()}
+function schedule(){clearTimeout(timer);if(state==='run'&&!aim)timer=setTimeout(()=>{act(3);schedule()},stage?850:Math.max(180,850-55*Math.floor(score/600)))}
+function toggle(){aim=false;if(stage&&state==='ready'){state='run';draw();schedule();return}if(state==='won'){change(stage===100?1:stage+1);return init('run')}if(state==='ready'||state==='over')return init('run')
 state=state==='run'?'pause':'run';schedule();draw()}
-function act(a){if(state==='ready')init('run');if(state!=='run')return
+function act(a){if(aim)return;if(state==='ready')toggle();if(state!=='run')return
 if(a===1){let m=Math.max(...p.map(t=>t[1])),s=p.map(([i,j,v])=>[m-j,i,v]);for(let d of [0,-1,1,-2])if(fits(x+d,y,s)){x+=d;p=s;break}}
 else if(a===0||a===2){if(fits(x+a-1,y))x+=a-1}
 else if(a===4){while(fits(x,y+1))y++;lock()}
@@ -52,13 +196,19 @@ function flower(g,i,j,v,alpha=1){g.save();g.translate(i*48+24,j*48+24);g.globalA
 for(let k=0;k<6;k++){g.rotate(Math.PI/3);g.beginPath();g.ellipse(0,-11,9,11,0,0,7);g.fill()}
 g.fillStyle='#29333c';g.beginPath();g.arc(0,0,7,0,7);g.fill();g.restore()}
 function draw(){ctx.clearRect(0,0,432,720);preview.clearRect(0,0,192,144)
-grid.forEach((row,r)=>row.forEach((v,c)=>{ctx.fillStyle='#28414b';ctx.fillRect(c*48+22,r*48+22,4,4);if(v)flower(ctx,c,r,v)}))
+grid.forEach((row,r)=>row.forEach((v,c)=>{ctx.fillStyle='#28414b';ctx.fillRect(c*48+22,r*48+22,4,4);if(block(v))tile(c,r,v);else if(v)flower(ctx,c,r,v)}))
 let z=y;while(fits(x,z+1))z++
-if(state!=='over')for(let [i,j,v] of p){flower(ctx,x+i,z+j,v,.25);flower(ctx,x+i,y+j,v)}
+if(!['won','over'].includes(state))for(let [i,j,v] of p){flower(ctx,x+i,z+j,v,.25);flower(ctx,x+i,y+j,v)}
 for(let [i,j,v] of q)flower(preview,i+(3-Math.max(...q.map(t=>t[0])))/2,j+(2-Math.max(...q.map(t=>t[1])))/2,v)
-if(['pause','over'].includes(state)){ctx.fillStyle='#071823dc';ctx.fillRect(0,290,432,120);ctx.fillStyle='#ffda90';ctx.font='bold 34px system-ui';ctx.textAlign='center';ctx.fillText(state==='pause'?'已暂停':'游戏结束',216,364)}
-$('play').textContent={ready:'开始游戏',run:'暂停',pause:'继续',over:'再玩一次'}[state]
-$('points').textContent=score;$('record').textContent=best;$('rows').textContent=lines;$('level').textContent=1+Math.floor(score/600)}
+if(['pause','over','won'].includes(state)){ctx.fillStyle='#071823dc';ctx.fillRect(0,290,432,120);ctx.fillStyle='#ffda90';ctx.font='bold 34px system-ui';ctx.textAlign='center';ctx.fillText(state==='pause'?'已暂停':state==='won'?(stage===100?'百关通关！':'过关！'):'游戏结束',216,364)}
+$('play').textContent={won:stage===100?'从头挑战':'下一关',ready:'开始游戏',run:'暂停',pause:'继续',over:'再玩一次'}[state]
+$('points').textContent=score;$('record').textContent=best;$('rows').textContent=lines;$('level').textContent=stage||1+Math.floor(score/600)
+$('record').parentElement.hidden=!!stage
+if(stage){
+$('magic').disabled=!power||state!=='run'
+$('magic').textContent=aim?'取消选择':power?powers[power]+' ✦':'特殊花 · 0'
+$('status').textContent=aim?(power===10?'点选一种花色':'点选棋盘目标'):'剩 '+left+' 步 · '+count()+' 个障碍 · '+(stage===50?'倒计时前清场':rules[Math.floor((stage-1)/10)])
+}}
 $('play').onclick=toggle;$('reset').onclick=()=>init('run')
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>act(i))
 onkeydown=e=>{let a=['ArrowLeft','ArrowUp','ArrowRight','ArrowDown','Space','KeyP'].indexOf(e.code);if(a<0)return;e.preventDefault();if(e.repeat&&[1,4,5].includes(a))return;a===5?toggle():act(a)}
