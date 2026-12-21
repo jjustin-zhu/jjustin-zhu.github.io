@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Justin Zhu</title>
+<style>
+body{margin:auto;width:min(88%,1240px);background:#faf8ef;color:#172820;font:18px Arial,sans-serif;display:flex;flex-direction:column;min-height:100svh}
+header,footer,figcaption{display:flex;align-items:center;justify-content:space-between;padding:24px 0;font:14px monospace}
+header{border-bottom:1px solid}footer{border-top:1px solid}b{font:bold 30px Arial;letter-spacing:-3px}
+main{display:grid;grid-template-columns:1fr 1fr;align-items:center;flex:1;padding:5vh 0;gap:4vw}
+h1{font-size:min(10vw,145px);letter-spacing:-.085em;line-height:.88;margin:24px 0 44px}
+span{color:#e54b25}p{font:italic 32px Georgia;margin:0}
+a,button{color:inherit;cursor:pointer;text-underline-offset:5px}
+section a,button{display:inline-block;border-radius:40px;background:#172820;color:white;padding:16px 24px;text-decoration:none;font:bold 16px Arial;border:0}
+button{background:transparent;border:1px solid;color:inherit;padding:11px 16px;font-size:14px}
+button:hover,section a:hover{background:#b73413;color:white}
+figure{margin:0;min-width:0}canvas{width:100%;display:block;border-radius:50% 50% 4px 4px}figcaption{padding:14px 0}
+@media(max-width:700px){main{grid-template-columns:1fr;gap:40px}h1{font-size:19vw;margin:14px 0 26px}footer{font-size:12px}}
+</style>
+<header><b>JZ<span>.</span></b><a href="https://github.com/jjustin-zhu">GitHub ↗</a></header>
+<main>
+<section><p>Hi, I’m</p><h1>Justin<br>Zhu<span>.</span></h1>
+<a href="https://github.com/jjustin-zhu?tab=repositories">Explore my code &nbsp;↗</a></section>
+<figure><canvas width="1100" height="1050" aria-label="A sunset over layered mountain ridges"></canvas>
+<figcaption><output></output><button>↻ New landscape</button></figcaption></figure>
+</main>
+<footer>© Justin Zhu <a href="https://github.com/jjustin-zhu/jjustin-zhu.github.io">Website source ↗</a></footer>
+<script>
+const c=document.querySelector('canvas').getContext('2d');
+let n=0;
+function draw(){
+ const seed=++n*43;
+ c.fillStyle='#f3dcb3';c.fillRect(0,0,1100,1050);
+ c.fillStyle='#fa5729';c.beginPath();c.arc(550+155*Math.sin(seed),345,161,0,7);c.fill();
+ for(let i=0;i<7;i++){
+  c.fillStyle=['#d8ac79','#bc9268','#919363','#5b805e','#33645a','#1b483e','#102e29'][i];
+  c.beginPath();c.moveTo(0,1050);
+  for(let x=0;x<=1100;x++){
+   let y=451+i*87;
+   for(let j=0;j<8;j++) y+=92*Math.pow(.54,j)*Math.sin(x/180*2**j+seed*(i+1)+j*37);
+   c.lineTo(x,y);
+  }
+  c.lineTo(1100,1050);c.fill();
+ }
+ for(let i=0;i<55000;i++){
+  c.fillStyle=i%2?'#ffffff19':'#28160410';c.fillRect(Math.random()*1100,Math.random()*1050,2,2);
+ }
+ document.querySelector('output').value='Ridge No. '+String(n).padStart(2,'0');
+}
+document.querySelector('button').onclick=draw;draw();
+</script></html>
