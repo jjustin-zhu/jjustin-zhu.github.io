@@ -1,0 +1,197 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>暮桥决斗 · Dusk Duel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11171f;color:#fff1d9;font:15px system-ui;display:grid;min-height:100svh;place-items:center}main{width:min(1100px,96vw);padding:14px 0}header,.bar,.row,section{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:14px;flex-wrap:wrap}h1{margin:0;font: bold 27px serif;letter-spacing:3px}small{font:12px monospace;letter-spacing:2px;color:#dfb078}select,button{font:inherit;background:#222e3b;color:inherit;border:1px solid #41505e;border-radius:7px;padding:9px;cursor:pointer;touch-action:none}button:active,.held{background:#456077}#go{background:#ffd18d;color:#231c18;font-weight:bold;border:none;padding:10px 20px}canvas{width:100%;display:block;border-radius:12px;border:1px solid #46515b}section{margin:12px 0;align-items:stretch}article{background:#1b2530;padding:12px 16px;border-radius:10px;flex:1;min-width:0}b{color:#68e3d7}article+article b{color:#ff997a}p{margin:6px 0;color:#c2ced8;font-size:13px}nav{display:flex;gap:4px;user-select:none}nav button{flex:1;padding:10px 2px;font-size:14px}footer{font-size:13px;color:#afbdc9;line-height:1.8}#msg{color:#ffd18d} [hidden]{display:none!important}
+@media(max-width:720px){main{padding:6px 0}h1{font-size:20px}.bar{gap:4px;flex-wrap:wrap}button,select,#go{padding:6px;font-size:13px}section{flex-wrap:wrap;gap:5px}article{flex:1 0 100%;padding:7px}p{margin:3px 0;font-size:12px}nav button{padding:12px 2px}header{margin-bottom:6px}footer{font-size:12px}}
+</style>
+<main><header><h1>暮桥决斗 <small>DUSK DUEL</small></h1><div class="bar"><select id="mode" aria-label="对战模式"><option>人机对战</option><option>同屏双人</option></select><select id="diff" aria-label="电脑难度"><option>入门</option><option selected>标准</option><option>高手</option></select><button id="sound">音效 开</button><button id="pause">暂停 P</button><button id="go">开始对战</button></div></header>
+<canvas width="1100" height="445" aria-label="暮色山谷中的双人决斗擂台"></canvas>
+<section></section><footer><span id="msg" role="status"></span>　先赢两局获胜，每局 60 秒，超时比生命。细金条为体力，停手恢复。<br>按住格挡抵挡正面攻击，命中前 0.18 秒内起手可弹反。重击更容易破防。后撤起步短暂无敌，背靠桥头时注意距离。切换模式或武器会重置比赛。</footer></main>
+<script>
+const $=id=>document.getElementById(id),c=document.querySelector('canvas').getContext('2d'),pi=Math.PI
+// name, reach, damage, windup, recovery, cost, guard pressure, style
+const weapons=[['长剑',143,15,.21,.32,13,18,'攻守均衡'],['短刃',99,10,.12,.20,9,10,'贴身快攻'],['长枪',198,13,.29,.42,16,16,'远距突刺'],['战斧',134,22,.36,.48,21,33,'重击破防'],['铁棍',168,12,.22,.33,12,22,'控距压制'],['重锤',122,27,.46,.58,26,46,'高伤慢攻']]
+const keys=[['KeyA','KeyD','KeyF','KeyG','KeyH','KeyS'],['ArrowLeft','ArrowRight','KeyJ','KeyK','KeyL','ArrowDown']],labels=[['A','D','F','G','H','S'],['←','→','J','K','L','↓']],acts=['左','右','轻击','重击','格挡','后撤'],inks=['#55e8d3','#ff8763']
+let held=new Set,players,phase,clock,delay,round,wins,effects,shake,now=0,think=0,aiMove=0,aiGuard=0,audio,muted=false
+function tone(f,t=.08){if(!audio||muted)return;let o=audio.createOscillator(),v=audio.createGain();o.type='triangle';o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(f*.46,audio.currentTime+t);v.gain.value=.13;v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+t);o.connect(v);v.connect(audio.destination);o.start();o.stop(audio.currentTime+t)}
+for(let i=0;i<2;i++){
+ let a=document.createElement('article')
+ a.innerHTML='<div class="row"><b id="name'+i+'"></b><select aria-label="选手'+(i+1)+'武器" id="w'+i+'">'+weapons.map(w=>'<option>'+w[0]+'</option>').join('')+'</select></div><p id="info'+i+'"></p><nav>'+acts.map((x,j)=>'<button>'+x+' '+labels[i][j]+'</button>').join('')+'</nav>'
+ document.querySelector('section').append(a);$('w'+i).selectedIndex=i*2;$('w'+i).onchange=reset
+ a.querySelectorAll('button').forEach((b,j)=>{
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(keys[i][j])}
+ b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>held.delete(keys[i][j])
+ b.oncontextmenu=e=>e.preventDefault()
+ })
+}
+const cpu=()=>!$('mode').selectedIndex
+function fresh(){
+ players=[0,1].map(i=>({i,x:i?715:385,d:i?-1:1,hp:100,en:100,w:weapons[$('w'+i).selectedIndex],stun:0,dash:0,cd:0,guard:false,age:0,atk:null,flash:0,wait:0,walk:0}))
+ clock=60;delay=1.25;shake=0;effects=[];think=aiMove=aiGuard=0;held.clear()
+}
+function reset(){
+ phase='ready';wins=[0,0];round=1;fresh();$('diff').hidden=!cpu()
+ players.forEach(({i,w})=>{
+ $('name'+i).textContent=i?(cpu()?'电脑 · 赤焰':'玩家 2 · 赤焰'):'玩家 1 · 青岚'
+ $('info'+i).textContent=w[7]+'　距离 '+w[1]+'　轻击 '+w[2]+'　重击 '+Math.round(w[2]*1.7)+'　起手 '+w[3]+' 秒'
+ document.querySelectorAll('nav')[i].hidden=!!i&&cpu()
+ })
+ $('go').textContent='开始对战';$('pause').textContent='暂停 P';$('msg').textContent='选好武器后点击开始，或按空格。'
+}
+function begin(){document.activeElement?.blur();if(!audio&&window.AudioContext)audio=new AudioContext();audio?.resume();reset();phase='count';$('go').textContent='重新比赛';$('msg').textContent='第 1 局'}
+function pause(){if(phase==='fight'){phase='paused';held.clear()}else if(phase==='paused')phase='fight';$('pause').textContent=phase==='paused'?'继续 P':'暂停 P'}
+$('go').onclick=begin;$('mode').onchange=$('diff').onchange=reset;$('pause').onclick=pause;$('sound').onclick=()=>{$('sound').textContent=(muted=!muted)?'音效 关':'音效 开'}
+function press(k){if(held.has(k))return;held.add(k);if(phase!=='fight')return
+ players.forEach(p=>{let j=keys[p.i].indexOf(k);if((!p.i||!cpu())&&[2,3,5].includes(j))action(p,j)})}
+window.onkeydown=e=>{if(e.target.tagName==='SELECT'&&phase==='ready'&&e.code!=='Space')return
+ if(!keys.flat().concat('KeyP','Space').includes(e.code))return;e.preventDefault();if(e.repeat)return
+ if(e.code==='KeyP')pause();else if(e.code==='Space'){if(['ready','done'].includes(phase))begin();else pause()}else press(e.code)}
+window.onkeyup=e=>held.delete(e.code)
+window.onblur=()=>{held.clear();if(phase==='fight')pause()}
+function action(p,j){
+ if(p.stun>0||p.dash>0||p.atk)return
+ let heavy=j===3,cost=j===5?18:p.w[5]*(heavy?1.6:1)
+ if(p.en<cost||j===5&&p.cd>0)return
+ p.en-=cost;p.wait=.47;p.guard=false
+ if(j===5){p.dash=.24;p.cd=.85;tone(220);return}
+ let wind=p.w[3]*(heavy?1.55:1)
+ p.atk={heavy,t:0,wind,duration:wind+p.w[4]*(heavy?1.35:1),hit:false}
+}
+function bot(p,q,dt){
+ think-=dt;aiGuard-=dt;if(think>0)return
+ let l=$('diff').selectedIndex,dist=p.x-q.x,r=Math.random()
+ think=[.34,.2,.115][l]*(.85+Math.random()*.4)
+ aiMove=dist>p.w[1]-6?-1:dist<p.w[1]-38&&r<.35?1:0
+ if(q.atk&&!q.atk.hit&&dist<q.w[1]+25&&r<[.24,.52,.76][l]){
+ if(r<.11&&p.x<970&&p.cd<=0)action(p,5);else aiGuard=q.atk.wind-q.atk.t+.09
+ }else if(dist<=p.w[1]+6&&r<[.52,.76,.9][l]&&aiGuard<=0)action(p,q.guard||Math.random()<.28?3:2)
+}
+function spark(p,label,color){
+ effects.push({x:p.x,y:224,label,color,t:0});tone(color==='#ffe59b'?930:130,.15);shake=5
+}
+function hit(p,q,a){
+ if(Math.abs(q.x-p.x)>p.w[1]+(a.heavy?9:0)||q.dash>.08)return
+ let dmg=Math.round(p.w[2]*(a.heavy?1.7:1))
+ if(q.guard&&q.age<=.18&&q.en>=5){p.stun=.57;p.atk=null;q.en-=5;spark(q,'弹反','#ffe59b');return}
+ let broken=false
+ if(q.guard){
+ q.en=Math.max(0,q.en-p.w[6]*(a.heavy?2:1));q.wait=.55
+ if(q.en>0){q.x+=p.d*9;spark(q,'格挡','#ffe59b');return}
+ broken=true;q.guard=false
+ }
+ q.hp=Math.max(0,q.hp-dmg);q.flash=.13;q.stun=broken?.76:a.heavy?.32:.16;q.atk=null;q.x+=p.d*(a.heavy?32:14)
+ spark(q,(broken?'破防 ':'')+'−'+dmg,'#fff0d3')
+}
+function step(dt){
+ now+=dt;shake=Math.max(0,shake-60*dt);effects=effects.filter(e=>(e.t+=dt)<.58)
+ if(phase==='count'||phase==='break'){
+ if((delay-=dt)<=0){if(phase==='break'){round++;fresh();phase='count';$('msg').textContent='第 '+round+' 局'}else{phase='fight';tone(660)}}
+ return}
+ if(phase!=='fight')return
+ clock=Math.max(0,clock-dt)
+ let [a,b]=players,contacts=[]
+ if(cpu())bot(b,a,dt)
+ for(let p of players){
+ let ai=p.i&&cpu(),down=j=>held.has(keys[p.i][j])
+ for(let k of ['flash','cd','dash','wait','stun'])p[k]=Math.max(0,p[k]-dt)
+ let guard=(ai?aiGuard>0:down(4))&&!p.atk&&!p.stun&&!p.dash&&p.en>=1
+ p.age=guard&&p.guard?p.age+dt:0;p.guard=guard
+ if(!p.wait&&!p.atk&&!p.stun)p.en=Math.min(100,p.en+dt*(guard?3:24))
+ let dir=ai?aiMove:Number(down(1))-Number(down(0))
+ let speed=p.dash?-p.d*500:p.stun||p.atk?0:dir*(guard?65:205)
+ p.x+=speed*dt;p.walk=speed?p.walk+dt*14:0
+ let t=p.atk
+ if(t){t.t+=dt;if(!t.hit&&t.t>=t.wind){t.hit=true;contacts.push([p,players[1-p.i],t]);tone(310)}if(t.t>=t.duration)p.atk=null}
+ }
+ a.x=Math.max(54,a.x);b.x=Math.min(1046,b.x)
+ if(b.x-a.x<70){a.x=Math.max(54,Math.min(976,(a.x+b.x-70)/2));b.x=a.x+70}
+ contacts.forEach(args=>hit(...args));a.x=Math.max(54,a.x);b.x=Math.min(1046,b.x)
+ if(!clock||!a.hp||!b.hp){
+ let winner=a.hp===b.hp?null:a.hp>b.hp?a:b
+ if(winner)wins[winner.i]++
+ phase=wins.includes(2)?'done':'break';delay=2.1
+ $('msg').textContent=winner?$('name'+winner.i).textContent+(phase==='done'?' 赢得比赛':' 拿下本局'):'平局 · 重赛'
+ if(phase==='done')$('go').textContent='再来一场'
+ }
+}
+function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function circle(x,y,r,f){c.beginPath();c.arc(x,y,r,0,pi*2);c.fillStyle=f;c.fill()}
+function path(f,...pts){c.fillStyle=f;c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.fill()}
+function line(f,w,...pts){c.strokeStyle=f;c.lineWidth=w;c.lineCap='round';c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.stroke()}
+function text(s,x,y,size,f='#fff4dc',align='center'){c.font='bold '+size+'px system-ui';c.textAlign=align;c.fillStyle=f;c.fillText(s,x,y)}
+function scene(){
+ let g=c.createLinearGradient(0,0,0,350);g.addColorStop(0,'#25304c');g.addColorStop(.56,'#db7965');g.addColorStop(1,'#ffd596');rect(0,0,1100,445,g)
+ circle(550,205,79,'#ffb87840');circle(550,205,62,'#ffe099')
+ for(let j=0;j<3;j++){
+ let pts=[0,400]
+ for(let i=0;i<=1100;i+=10)pts.push(i,245+j*44-100*Math.abs(i-550)/550+Math.sin(i*.022+j*4)*23+Math.cos(i*.065+j)*6)
+ path(['#945969','#533e58','#312f47'][j],...pts,1100,400)
+ }
+ for(let s of [0,1]){
+ c.save();c.translate(s*1100,0);c.scale(s?-1:1,1)
+ for(let j=0;j<3;j++){let y=119+j*35
+ rect(106,y,48,42,'#27263b');path('#22243a',60-j*8,y+6,106,y-6,130,y-25,154,y-6,200+j*8,y+6,160,y+12,100,y+12)
+ for(let k=0;k<4;k++)rect(111+11*k,y+14,5,9,'#ffb373')}
+ line('#1c1f31',3,130,76,130,112);c.restore()
+ }
+ rect(0,298,1100,6,'#302638');rect(0,321,1100,4,'#302638')
+ for(let x=10;x<1100;x+=90){rect(x,291,10,75,'#302638');rect(x-2,289,14,4,'#c17956')}
+ rect(0,358,1100,90,'#191c29');rect(0,358,1100,5,'#f0ac76');rect(0,365,1100,16,'#633d3b')
+ for(let x=0;x<1100;x+=55)line('#211d2b',3,x,366,x-4,381)
+ for(let i=0;i<24;i++){let x=(i*379+now*36)%1100,y=335-(i*163+now*22)%240;line('#ffdf9d99',2,x,y,x+3,y-2)}
+}
+function fighter(p){
+ let a=p.atk,ink=inks[p.i],dark=p.flash?'#fff1c2':'#131929',steel='#fff2cf',s=Math.sin(p.walk)*12
+ let wind=a&&!a.hit?a.t/a.wind:0,extend=a?.hit?Math.max(0,1-(a.t-a.wind)/.21):0
+ let lean=p.stun?-17:p.guard?-5:extend*19-wind*10
+ c.save();c.translate(p.x,357);c.scale(p.d,1)
+ c.save();c.scale(1,.14);circle(0,0,58,'#10112095');c.restore()
+ if(p.dash)for(let k=1;k<=4;k++)line(ink+'77',3,k*14,-k*20,k*14+32,-k*20)
+ for(let k of [-1,1]){
+ let foot=k*(32+s),knee=foot*.63+10
+ line(dark,16,0,-54,knee,-31,foot,-5,foot+9,-5);line('#4b5062',4,knee,-27,foot,-10)
+ }
+ c.translate(0,Math.sin(now*4+p.i)*2)
+ let h=lean
+ path(ink,h-10,-103,h+3,-94,-56,-83+Math.sin(now*6)*6,-85,-96,-53,-93)
+ path(dark,h-16,-98,h+13,-96,17,-65,25,-39,-29,-44,-15,-65)
+ line(ink,5,-15,-62,14,-59);line('#515360',5,h-12,-90,7,-68)
+ circle(h,-114,17,dark);circle(h-10,-131,7,dark);line(ink,4,h-15,-120,h+16,-120);line(steel,3,h+4,-113,h+15,-114)
+ let x=p.guard?28:30+extend*23-wind*14,y=p.guard?-84:-79-wind*29
+ line(dark,12,h-9,-89,3,-66,x-8,y+4);line(dark,13,h+12,-89,x-12,y+12,x,y);circle(x,y,7,ink)
+ c.translate(x,y);c.rotate(p.guard?-1.32:p.stun?.88:extend?-.05:-.46-wind*(a?.heavy?1.74:1.03))
+ let L=p.w[1]-42,id=weapons.indexOf(p.w)
+ if(extend){c.globalAlpha=extend*.48;path(ink,0,0,L*.52,-L*.84,L,-8,L,5);c.globalAlpha=1}
+ line('#392830',8,-18,0,L-12,0)
+ if(id<2){rect(6,-13,5,26,'#e6aa55');path(steel,11,-5,L-13,-5,L,0,L-13,5,11,5);line('#8ba1b0',2,14,2,L-8,2)}
+ if(id===2)path(steel,L-36,-8,L,0,L-36,8,L-29,0)
+ if(id===3)path(steel,L-21,-21,L,-28,L+3,-10,L,23,L-22,13,L-14,0)
+ if(id===4)line('#ebbc73',7,-26,0,L,0)
+ if(id===5){rect(L-26,-22,27,44,'#bbc4ca');rect(L-18,-22,9,44,'#746167')}
+ if(wind)circle(L,0,4+wind*5,a.heavy?'#ff5338':'#fff3b2')
+ c.restore()
+ if(p.guard){c.beginPath();c.arc(p.x,274,57,p.i?pi-.95:-.95,p.i?pi+.95:.95);c.lineWidth=5;c.strokeStyle=p.age<.18?'#fffadd':ink;c.stroke()}
+ if(p.stun||wind)text(p.stun?'硬直':a.heavy?'重击':'轻击',p.x,193,15,'#221828')
+}
+function paint(){
+ c.save();c.translate((Math.random()-.5)*shake,0);scene();players.forEach(fighter)
+ for(let e of effects){c.globalAlpha=1-e.t/.58;text(e.label,e.x,202-e.t*66,24,e.color)
+ for(let i=0;i<9;i++){let dx=Math.cos(i*7),dy=Math.sin(i*7),r=e.t*150;line(e.color,2,e.x+r*dx,270+r*dy,e.x+(r+12)*dx,270+(r+12)*dy)}c.globalAlpha=1}
+ c.restore()
+ rect(0,0,1100,92,'#0c1222cc')
+ players.forEach(p=>{
+ let i=p.i,x=i?1054:46,d=p.d,align=i?'right':'left'
+ text($('name'+i).textContent+'  /  '+p.w[0],x,30,18,inks[i],align)
+ text(Math.ceil(p.hp),x+d*405,30,19,'#fff',i?'left':'right')
+ rect(x,41,d*405,13,'#394252');rect(x,41,d*p.hp*4.05,13,inks[i]);rect(x,61,d*405,6,'#394252');rect(x,61,d*p.en*4.05,6,'#ffcf74')
+ for(let j=0;j<2;j++)circle(x+d*(395-20*j),78,5,j<wins[i]?inks[i]:'#515869')
+ text(p.cd?'后撤 '+p.cd.toFixed(1)+'s':'后撤就绪',x,421,16,p.cd?'#9097ac':inks[i],align)
+ })
+ text(Math.ceil(clock),550,48,37);text('第 '+round+' 局',550,73,15)
+ let msg={ready:'选择武器，准备交锋',paused:'已暂停',count:'第 '+round+' 局 · 准备',break:$('msg').textContent,done:$('msg').textContent}[phase]
+ text(msg||'◆   '+wins.join('   :   ')+'   ◆',550,423,22,'#ffdb9e')
+}
+let last=0
+function frame(t){let rem=Math.min(.08,(t-last)/1000);last=t;while(rem>0){let dt=Math.min(rem,1/120);step(dt);rem-=dt}paint();requestAnimationFrame(frame)}
+reset();requestAnimationFrame(frame)
+</script></html>
