@@ -9,7 +9,7 @@ button{cursor:pointer;touch-action:manipulation;border:1px solid #ffffff20;borde
 #mission{margin-bottom:8px;font-size:13px;color:#bbe6d6}select{background:#243b46;color:white;border:0;padding:7px;border-radius:8px}summary{cursor:pointer}details{line-height:1.7}#magic{padding:6px;color:#ffda90}#magic:disabled{opacity:.6}main{width:min(94vw,56svh,510px)}body:has(#mission:not([hidden])) main{width:min(95vw,51svh,480px)}#status{padding:6px 0}aside{min-width:0}b{font-size:clamp(17px,3vh,27px)}
 </style>
 <main><header><div><small>JUSTIN ZHU　/　花落</small><h1>Bloom Drop</h1></div><button id="play">开始游戏</button></header>
-<div id="modes"><button id="classic" aria-pressed="true">经典</button><button id="quest">障碍闯关</button></div>
+<div id="modes"><button id="basic" aria-pressed="false">基础</button><button id="classic" aria-pressed="true">经典</button><button id="quest">障碍闯关</button></div>
 <div id="mission" hidden><select id="stage" aria-label="选择关卡"></select> <button id="magic"></button>
 <div id="status"></div><details><summary>障碍图鉴与特殊花</summary>每落一组扣一步，清空障碍过关。填满横行直接摧毁整行。四朵同色上下左右相连，对相邻障碍造成一点伤害，六朵两点，八朵三点。连锁额外加伤，最多加两点。<br><div id="guide"></div>藤蔓最多八块。第50关倒计时结束即失败。<br>一次连起5至10朵，依次获得横行、竖列、九格、十字、5×5、同色特殊花，保留最强一枚。点击特殊花再点棋盘使用，不扣步数。再次点击按钮取消。</details></div>
 <section><canvas id="field" width="432" height="720"></canvas><aside>
@@ -17,7 +17,7 @@ button{cursor:pointer;touch-action:manipulation;border:1px solid #ffffff20;borde
 <div>得分<b id="points"></b></div><div>最高分<b id="record"></b></div><div>消行<b id="rows"></b></div><div>等级<b id="level"></b></div>
 <button id="reset">重新开始</button></aside></section>
 <nav><button aria-label="左移">←</button><button aria-label="旋转">↻</button><button aria-label="右移">→</button><button aria-label="加速">↓</button><button>直接落下</button></nav>
-<footer>填满一行即可消除，集齐四朵同色相连的花也能消除。<br>← → 移动　↑ 旋转　↓ 加速　空格 落下　P 暂停</footer></main>
+<footer><span id="tip">填满一行即可消除，集齐四朵同色相连的花也能消除。</span><br>← → 移动　↑ 旋转　↓ 加速　空格 落下　P 暂停</footer></main>
 <script>
 const $=id=>document.getElementById(id),ctx=$('field').getContext('2d'),preview=$('next').getContext('2d'),colors=['','#ff9286','#ffd36e','#79dfb7','#bba2ff','#76ccfa'],empty=()=>Array(9).fill(0)
 let grid,p,q,x,y,score,lines,state,timer,best=0
@@ -155,18 +155,40 @@ ctx.fillRect(X+2,Y+2,44,44)
 ctx.fillStyle=v.t===6?'#132333':'white';ctx.textAlign='center';ctx.font='bold 20px sans-serif'
 ctx.fillText(icons[v.t]+([1,4,7,8].includes(v.t)?v.h:''),X+24,Y+31)
 }
-function change(n){stage=n;$('classic').setAttribute('aria-pressed',!n);$('quest').setAttribute('aria-pressed',!!n);init('ready')}
+let basic=false
+const originalTip=$('tip').textContent
+function change(n,simple=false){
+basic=simple
+$('basic').setAttribute('aria-pressed',basic)
+$('tip').textContent=basic?'只消整行，颜色不限。一次消除多行得分更高。':originalTip
+stage=n;$('classic').setAttribute('aria-pressed',!n&&!basic);$('quest').setAttribute('aria-pressed',!!n);init('ready')}
 $('quest').onclick=()=>change(unlocked)
+$('basic').onclick=()=>change(0,true)
 $('classic').onclick=()=>change(0)
 $('stage').onchange=e=>change(+e.target.value)
 $('guide').innerHTML=types.map((t,i)=>icons[i]+' '+t+' · '+rules[i]).join('<br>')
 
-function piece(){return [[[0,0],[1,0]],[[0,0],[1,0],[0,1]],[[0,0],[1,0],[2,0]]][Math.floor(Math.random()*3)].map(a=>[...a,1+Math.floor(Math.random()*5)])}
+const forms=['11','111','10/11','11/11','101/111','010/111/010','100/100/111']
+function piece(){
+if(basic){
+ const color=1+Math.floor(Math.random()*5)
+ return forms[Math.floor(Math.random()*forms.length)].split('/').flatMap((row,j)=>[...row].flatMap((v,i)=>v==='1'?[[i,j,color]]:[]))
+}
+return [[[0,0],[1,0]],[[0,0],[1,0],[0,1]],[[0,0],[1,0],[2,0]]][Math.floor(Math.random()*3)].map(a=>[...a,1+Math.floor(Math.random()*5)])}
 function fits(X,Y,s=p){return s.every(([i,j])=>grid[Y+j]?.[X+i]===0)}
 function spawn(){p=q;q=piece();x=3;y=0;if(!fits(x,y))state='over'}
 function init(mode){grid=Array.from({length:15},empty);score=lines=0;state=mode;q=piece();spawn()
-setup();if(stage){p=[[0,0,1],[1,0,1],[0,1,2]];y=0}else if(mode==='ready'){grid[14]=[3,3,1,1,0,0,2,4,4];grid[13]=[3,5,2,0,0,0,0,4,2];grid[12][0]=5;p=[[0,0,1],[1,0,2],[0,1,1]];y=3}
+setup();if(stage){p=[[0,0,1],[1,0,1],[0,1,2]];y=0}else if(mode==='ready'&&!basic){grid[14]=[3,3,1,1,0,0,2,4,4];grid[13]=[3,5,2,0,0,0,0,4,2];grid[12][0]=5;p=[[0,0,1],[1,0,2],[0,1,1]];y=3}
 draw();schedule()}
+function clearRows(){
+ const keep=grid.filter(row=>row.includes(0)),n=grid.length-keep.length
+ if(!n)return
+ grid=[...Array.from({length:n},empty),...keep]
+ lines+=n
+ score+=100*n*n+90*n
+}
+let simpleBest=0
+try{simpleBest=+localStorage.bloomBasicBest||0}catch{}
 function resolve(){
 for(let chain=1;;chain++){
 let seen=new Set,remove=new Set,n=0
@@ -182,9 +204,15 @@ for(let c=0;c<9;c++){let col=grid.map((r,i)=>remove.has(i*9+c)?0:r[c]).filter(Bo
 for(let r=14;r>=0;r--)grid[r][c]=col.pop()||0}
 }}
 function lock(){for(let [i,j,v] of p)grid[y+j][x+i]=v
-score+=5;if(stage){left--;turn++;settle();puzzle();if(count())hazards();finish();if(state==='run')spawn();draw();schedule();return}resolve();if(score>best){best=score;try{localStorage.bloomBest=best}catch{}}spawn();schedule()}
+score+=5;if(stage){left--;turn++;settle();puzzle();if(count())hazards();finish();if(state==='run')spawn();draw();schedule();return}
+if(basic){
+ clearRows()
+ if(score>simpleBest){simpleBest=score;try{localStorage.bloomBasicBest=score}catch{}}
+ spawn();schedule();return
+}
+resolve();if(score>best){best=score;try{localStorage.bloomBest=best}catch{}}spawn();schedule()}
 function schedule(){clearTimeout(timer);if(state==='run'&&!aim)timer=setTimeout(()=>{act(3);schedule()},stage?850:Math.max(180,850-55*Math.floor(score/600)))}
-function toggle(){aim=false;if(stage&&state==='ready'){state='run';draw();schedule();return}if(state==='won'){change(stage===100?1:stage+1);return init('run')}if(state==='ready'||state==='over')return init('run')
+function toggle(){aim=false;if((stage||basic)&&state==='ready'){state='run';draw();schedule();return}if(state==='won'){change(stage===100?1:stage+1);return init('run')}if(state==='ready'||state==='over')return init('run')
 state=state==='run'?'pause':'run';schedule();draw()}
 function act(a){if(aim)return;if(state==='ready')toggle();if(state!=='run')return
 if(a===1){let m=Math.max(...p.map(t=>t[1])),s=p.map(([i,j,v])=>[m-j,i,v]);for(let d of [0,-1,1,-2])if(fits(x+d,y,s)){x+=d;p=s;break}}
@@ -202,7 +230,7 @@ if(!['won','over'].includes(state))for(let [i,j,v] of p){flower(ctx,x+i,z+j,v,.2
 for(let [i,j,v] of q)flower(preview,i+(3-Math.max(...q.map(t=>t[0])))/2,j+(2-Math.max(...q.map(t=>t[1])))/2,v)
 if(['pause','over','won'].includes(state)){ctx.fillStyle='#071823dc';ctx.fillRect(0,290,432,120);ctx.fillStyle='#ffda90';ctx.font='bold 34px system-ui';ctx.textAlign='center';ctx.fillText(state==='pause'?'已暂停':state==='won'?(stage===100?'百关通关！':'过关！'):'游戏结束',216,364)}
 $('play').textContent={won:stage===100?'从头挑战':'下一关',ready:'开始游戏',run:'暂停',pause:'继续',over:'再玩一次'}[state]
-$('points').textContent=score;$('record').textContent=best;$('rows').textContent=lines;$('level').textContent=stage||1+Math.floor(score/600)
+$('points').textContent=score;$('record').textContent=basic?simpleBest:best;$('rows').textContent=lines;$('level').textContent=stage||1+Math.floor(score/600)
 $('record').parentElement.hidden=!!stage
 if(stage){
 $('magic').disabled=!power||state!=='run'
@@ -213,5 +241,5 @@ $('play').onclick=toggle;$('reset').onclick=()=>init('run')
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>act(i))
 onkeydown=e=>{let a=['ArrowLeft','ArrowUp','ArrowRight','ArrowDown','Space','KeyP'].indexOf(e.code);if(a<0)return;e.preventDefault();if(e.repeat&&[1,4,5].includes(a))return;a===5?toggle():act(a)}
 document.onvisibilitychange=()=>{if(document.hidden&&state==='run')toggle()}
-init('ready')
+if(location.hash==='#basic')change(0,true);else init('ready')
 </script></html>
