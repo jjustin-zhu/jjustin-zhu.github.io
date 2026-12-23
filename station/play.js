@@ -1,5 +1,5 @@
 import {level,send,replay,reason,outcome,hint} from './rules.js?v=3'
-import {show,bump,drive,names} from './scene.js?v=3'
+import {show,bump,drive,names} from './scene.js?v=4'
 const $=id=>document.getElementById(id)
 let s,unlocked=1,finished=0,busy=false,fast=0,extra=false
 let legacy=false
@@ -27,7 +27,7 @@ function render(note){
   $('next').textContent=win?(s.n===100?'从第一关重玩':'下一关'):'撤回一步'
   $('next').onclick=()=>win?start(s.n%100+1):undo()
  }
- $('feedback').textContent=note||(!s.moves.length?'先看金圈里的乘客，再点前方畅通的车。':'给队首的'+names[s.queue[0]]+'色乘客留一个车位。')
+ $('feedback').textContent=note||(!s.moves.length?'浅黄灯是车头，红灯是车尾。先接金圈里的乘客。':'给队首的'+names[s.queue[0]]+'色乘客留一个车位。')
  if(result==='win')$('feedback').textContent='全部送达 · 共派出 '+s.moves.length+' 辆车'
  $('controls').inert=result!=='play'
  $('undo').disabled=!s.moves.length
