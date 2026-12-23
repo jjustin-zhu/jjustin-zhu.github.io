@@ -53,7 +53,7 @@ try{
    assert.equal(await page.locator('.card:visible').count(),games.filter(x=>x.genre===g.genre).length)
    await page.getByLabel('Play '+g.title).click();await page.waitForURL(url+'/'+g.id+'.html')
    await audit()
-   if(g.id==='station'){await page.click('#hint');await page.click('.hint');await page.waitForSelector('#undo:enabled',{timeout:16000});await page.click('#undo');assert.equal(await page.locator('[data-car]').count(),6)}
+   if(g.id==='station'){await page.click('#hint');await page.click('.hint');await page.waitForSelector('#undo:enabled',{timeout:16000});await page.click('#undo');assert.equal(await page.locator('[data-car]').count(),14)}
    if(g.id==='bloom'){await page.click('#basic');await page.click('#play');await page.keyboard.press('Space');assert(+await page.innerText('#points')>0)}
    if(g.id==='color-war')assert.equal(await page.locator('.token').count(),16)
    if(g.id==='duel'){await page.click('#go');assert.equal(await page.innerText('#go'),'重新比赛')}

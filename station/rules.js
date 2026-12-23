@@ -15,12 +15,13 @@ export function reason(s,v){
  return ''
 }
 export const hidden=(s,v)=>v.secret&&blockers(v,s.cars).length>0
-export function level(n){
+export function level(n,legacy=false){
  let seed=81421+n*967
  const rand=k=>{seed=seed*16807%2147483647;return Math.floor(seed*k/2147483647)}
  const [start,min,max,colors,slots]=[[1,6,10,3,6],[11,10,15,4,5],[21,15,20,5,5],[41,20,30,6,5],[61,30,40,7,4],[81,40,50,8,4]].reverse().find(t=>n>=t[0])
- const total=min+Math.round((max-min)*(n-start)/(start<21?9:19))
- let size=Math.max(6,Math.ceil(Math.sqrt(total*(n<11?3.9:4.8))))
+ const original=min+Math.round((max-min)*(n-start)/(start<21?9:19))
+ const total=legacy?original:original+Math.round(8+n*.12)
+ let size=legacy?Math.max(6,Math.ceil(Math.sqrt(original*(n<11?3.9:4.8)))):Math.max(9,Math.ceil(Math.sqrt(total*5.3)))
  const cars=[],taken=new Set()
  for(let id=total-1;id>=0;id--){
   let picks=[]
@@ -40,7 +41,7 @@ export function level(n){
  // Shuffle colors independently of the exit order.
  const palette=Array.from({length:colors},(_,i)=>i)
  for(let i=colors-1;i;i--){let j=rand(i+1);[palette[i],palette[j]]=[palette[j],palette[i]]}
- if(n===1){const start=[[2,1,3],[4,3,0],[2,3,0],[1,1,2],[3,5,3],[5,1,2]];cars.forEach((v,i)=>{[v.x,v.y,v.d]=start[i]})}
+ if(legacy&&n===1){const start=[[2,1,3],[4,3,0],[2,3,0],[1,1,2],[3,5,3],[5,1,2]];cars.forEach((v,i)=>{[v.x,v.y,v.d]=start[i]})}
  const queue=[],open=[]
  for(const v of cars){
   v.color=palette[v.color]
@@ -73,8 +74,8 @@ export function send(s,id){
  }
  return {slot,events}
 }
-export function replay(n,moves){
- let s=level(n)
+export function replay(n,moves,legacy=false){
+ let s=level(n,legacy)
  for(let id of moves)if(!send(s,id))throw Error('Invalid move')
  return s
 }

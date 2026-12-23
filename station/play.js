@@ -1,13 +1,14 @@
-import {level,send,replay,reason,outcome,hint} from './rules.js'
-import {show,bump,drive,names} from './scene.js'
+import {level,send,replay,reason,outcome,hint} from './rules.js?v=2'
+import {show,bump,drive,names} from './scene.js?v=2'
 const $=id=>document.getElementById(id)
 let s,unlocked=1,finished=0,busy=false,fast=0,extra=false
-const key='colorStation-v1'
+let legacy=false
+const key='colorStation-v2'
 function save(){
- try{localStorage.setItem(key,JSON.stringify({unlocked,finished,n:s.n,moves:s.moves,extra,fast}))}catch{}
+ try{localStorage.setItem(key,JSON.stringify({legacy,unlocked,finished,n:s.n,moves:s.moves,extra,fast}))}catch{}
 }
 function restore(n,moves=[]){
- s=replay(n,moves)
+ s=replay(n,moves,legacy)
  if(extra)s.bays.push(null)
 }
 function render(note){
@@ -26,16 +27,17 @@ function render(note){
   $('next').textContent=win?(s.n===100?'从第一关重玩':'下一关'):'撤回一步'
   $('next').onclick=()=>win?start(s.n%100+1):undo()
  }
- $('feedback').textContent=note||(!s.moves.length?'点击车辆，沿箭头方向驶出。先看队首颜色。':'给队首的'+names[s.queue[0]]+'色乘客留一个车位。')
+ $('feedback').textContent=note||(!s.moves.length?'先看金圈里的乘客，再点前方畅通的车。':'给队首的'+names[s.queue[0]]+'色乘客留一个车位。')
  if(result==='win')$('feedback').textContent='全部送达 · 共派出 '+s.moves.length+' 辆车'
  $('controls').inert=result!=='play'
  $('undo').disabled=!s.moves.length
  $('hint').disabled=result!=='play'
  $('extra').disabled=extra||result==='win'
  $('level').disabled=$('reset').disabled=false
+ $('stats').textContent=(legacy?'旧局 · ':'')+s.size+' × '+s.size+'　剩 '+s.cars.length+' 辆'
  show(s,click);save()
 }
-function start(n){extra=false;restore(n);render()}
+function start(n){legacy=false;extra=false;restore(n);render()}
 function undo(){if(busy||!s.moves.length)return;restore(s.n,s.moves.slice(0,-1));render('已撤回上一次派车')}
 async function click(id){
  if(busy||outcome(s)!=='play')return
@@ -63,7 +65,9 @@ $('hint').onclick=()=>{
  $('feedback').textContent='点击黄框中的车辆，这条路线可以通关。'
 }
 try{
- const data=JSON.parse(localStorage.getItem(key))
+ const current=localStorage.getItem(key)
+ const data=JSON.parse(current||localStorage.getItem('colorStation-v1'))
+ legacy=current?!!data?.legacy:!!data?.moves?.length
  if(data){({extra,fast,unlocked,finished}=data);restore(data.n,data.moves)}
 }catch{extra=false}
 if(!s)s=level(1)
