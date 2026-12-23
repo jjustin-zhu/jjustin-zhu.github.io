@@ -16,3 +16,7 @@ Use Node 22 and Chrome. Install the test runner with `npm install --no-save --ig
 The gate verifies generated output, IDs, existing routes, local links and fragments, browser errors, filters, the landscape button, game startup and both return paths at 390 and 1280 pixels. Extend the smoke checks for each new game. External links are checked for HTTPS only.
 
 For enforced merges, require the Site gate status on main through repository rules. A workflow alone reports results and cannot restrict direct pushes.
+
+## Color Station
+
+The game in `station.html` uses a locally hosted copy of Three.js 0.160.1 (see `station/THREE-LICENSE.txt`). The browser needs WebGL. The rules and deterministic level generator live in `station/rules.js`, rendering in `station/scene.js`, and persistence and input in `station/play.js`. Run `node scripts/station-test.mjs` for the 100-level solution replay. The browser gate also checks a hinted dispatch and undo. Keep the level seeds stable for saved replays.

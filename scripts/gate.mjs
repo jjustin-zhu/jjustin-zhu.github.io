@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process'
 import {games} from '../assets/catalog.mjs'
 const {chromium}=createRequire(import.meta.url)('playwright-core')
 execFileSync(process.execPath,['scripts/build.mjs','--check'],{stdio:'inherit'})
+execFileSync(process.execPath,['scripts/station-test.mjs'],{stdio:'inherit'})
 const ids=new Set(games.map(g=>g.id))
 assert.equal(ids.size,games.length)
 for(const id of ['bloom','color-war','duel'])assert(ids.has(id))
@@ -21,14 +22,14 @@ const server=createServer((req,res)=>{
     res.end(bytes)
   }catch{res.writeHead(404);res.end()}
 })
-const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-gpu']}:{channel:'chrome'})
+const browser=await chromium.launch({args:['--enable-unsafe-swiftshader'],...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
 try{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
  const url='http://127.0.0.1:'+server.address().port
  const errors=[]
  for(const width of [1280,390]){
   const page=await browser.newPage({viewport:{width,height:860}})
-  page.setDefaultTimeout(4000)
+  page.setDefaultTimeout(10000)
   page.on('pageerror',err=>errors.push(String(err)))
   page.on('response',res=>{if(res.status()>=400)errors.push(res.url())})
   async function audit(){
@@ -52,6 +53,7 @@ try{
    assert.equal(await page.locator('.card:visible').count(),games.filter(x=>x.genre===g.genre).length)
    await page.getByLabel('Play '+g.title).click();await page.waitForURL(url+'/'+g.id+'.html')
    await audit()
+   if(g.id==='station'){await page.click('#hint');await page.click('.hint');await page.waitForSelector('#undo:enabled',{timeout:16000});await page.click('#undo');assert.equal(await page.locator('[data-car]').count(),6)}
    if(g.id==='bloom'){await page.click('#basic');await page.click('#play');await page.keyboard.press('Space');assert(+await page.innerText('#points')>0)}
    if(g.id==='color-war')assert.equal(await page.locator('.token').count(),16)
    if(g.id==='duel'){await page.click('#go');assert.equal(await page.innerText('#go'),'重新比赛')}

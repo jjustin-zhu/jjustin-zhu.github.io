@@ -3,6 +3,7 @@ function flower(x,y,r,color){
   return `<g transform="translate(${x} ${y}) rotate(15)">${repeat(6,i=>`<ellipse rx="${r*.43}" ry="${r*.55}" cy="-${r*.5}" fill="${color}" transform="rotate(${60*i})"/>`)}<circle r="${r*.29}" fill="#162b31"/></g>`
 }
 const art={
+  station:`<rect width="480" height="300" fill="#9bd8b0"/><rect x="30" y="30" width="420" height="240" rx="20" fill="#354857"/><path stroke="#e1e9d9" stroke-width="4" stroke-dasharray="18 16" d="M30 150H450"/>`+["#ffbb27","#ef5752","#50a9ed"].map((f,i)=>`<g transform="translate(${105+i*135} 150) rotate(${i===1?180:0})"><rect x="-46" y="-88" width="92" height="188" fill="#142936" rx="24"/><rect x="-46" y="-96" width="92" height="184" rx="24" fill="${f}"/><rect x="-36" y="-68" width="72" height="130" rx="15" fill="#1e3449"/><rect x="-37" y="-38" width="74" height="80" rx="12" fill="${f}"/><path fill="white" d="M0 -23L23 2H9V24H-9V2H-23Z"/></g>`).join(""),
   bloom: '<rect width="480" height="300" fill="#142b32"/>'+repeat(60,i=>`<circle cx="${24+i%10*48}" cy="${25+48*Math.floor(i/10)}" r="2" fill="#355155"/>`)+
     flower(110,205,68,'#77deba')+flower(236,205,68,'#ffd572')+flower(362,205,68,'#fa9484')+flower(236,72,61,'#ffd572')+flower(360,48,32,'#a891eb'),
   'color-war': '<rect width="480" height="300" fill="#244638"/><g transform="translate(240 150) rotate(-18) skewX(12) scale(1 .79)">'+
