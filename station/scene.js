@@ -5,7 +5,7 @@ export const names=['红','蓝','黄','绿','紫','粉','青','橙']
 const canvas=document.querySelector('canvas')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
-const scene=new T.Scene(),cam=new T.OrthographicCamera(-6,6,6.4,-6.4,.1,100)
+const scene=new T.Scene(),cam=new T.OrthographicCamera(-6,6,9.6,-6.4,.1,100)
 cam.position.set(0,25,16);cam.lookAt(0,0,0)
 scene.background=new T.Color('#9cdbb6')
 scene.add(new T.HemisphereLight(0xfffaff,0xd3e5f3,2))
@@ -66,13 +66,61 @@ function person(color,x){
 }
 let cars,bays,crowd,unit,marks
 const place=(i,n)=>(i-(n-1)/2)*10.7/n
-const qx=i=>-5+i*.71
+// The queue starts at the boarding ring and recedes towards the station gate.
+const trail=new T.CatmullRomCurve3([[0,-5.83],[.15,-6.42],[3.18,-6.64],[3.88,-7.22],[3.4,-7.88],[-2.8,-8.02],[-3.3,-8.68],[-2.7,-9.32],[1.75,-9.51],[2.3,-10.57]].map(([x,z])=>new T.Vector3(x,0,z)))
+const seats=25
+function at(i){return trail.getPointAt(Math.min(1,Math.max(0,i/seats)))}
+function lineup(obj,i,limit){
+ const pos=at(i)
+ obj.position.copy(pos)
+ obj.visible=i<limit
+ obj.scale.setScalar(.78+(pos.z+10.6)*.12)
+}
+const ringGeo=new T.RingGeometry(.43,.55,48)
+function plaza(){
+ box(world,'#77bf9c',0,-.17,-8.25,12,.31,6.7)
+ box(world,'#fee1aa',0,-.12,-8,11.65,.21,5.86)
+ for(let i=-5;i<=5;i++)box(world,'#ead09a',i,.002,-8,.016,.008,5.85)
+ for(let z=-10;z<=-6;z++)box(world,'#ead09a',0,.002,z,11.64,.008,.016)
+ for(let j=0;j<90;j++){
+  const pos=at(j/89*seats)
+  ball(world,'#fff1cd',pos.x,.014,pos.z,.53,.012,.53)
+ }
+ for(const [x,z] of [[-4.95,-9.95],[-4.95,-8.65],[4.95,-9.9],[5,-8.6],[5,-6],[3.8,-10.1],[-3.7,-10.2]]){
+  box(world,'#faffea',x,.12,z,1.04,.27,1.04)
+  box(world,'#338660',x,.28,z,.91,.09,.91)
+  ball(world,'#279673',x,.67,z,.51,.64,.53)
+  ball(world,'#80c85e',x-.07,.91,z+.07,.43,.49,.42)
+ }
+ // Striped ticket kiosk with a glazed counter.
+ const shop=group(world,-3.55,0,-6.21)
+ box(shop,'#f79754',0,.53,0,2.55,1.05,1.49)
+ box(shop,glass,0,.66,.76,2.25,.57,.08)
+ box(shop,trim,0,.41,.82,2.48,.1,.25)
+ box(shop,'#248d89',0,1.1,0,2.82,.19,1.55)
+ for(let j=-4;j<=4;j++){
+  const color=j%2?'#fff7db':'#f46648'
+  box(shop,color,j*.31,1.2,.59,.312,.13,.78).rotation.x=.21
+  ball(shop,color,j*.31,1.07,.97,.156,.145,.07)
+ }
+ tag(shop,'TICKETS',0,1.3,-.31,2.05,.4)
+ for(let x of [1.67,2.91])box(world,glass,x,.52,-10.33,.11,1.1,.12)
+ box(world,'#16675c',2.29,1.09,-10.33,1.68,.53,.17)
+ tag(world,'IN',2.29,1.13,-10.22,.77,.39)
+ for(let z of [-7.23,-8.68]){
+  box(world,'#a77244',0,.24,z,4.9,.08,.06)
+  for(let x of [-2.45,0,2.45]){box(world,glass,x,.19,z,.07,.38,.07);ball(world,'#ffbe42',x,.4,z,.09,.09,.09)}
+ }
+ const halo=mesh(world,ringGeo,'#ffa20c',0,.04,-5.83,1,1,1)
+ halo.rotation.x=-Math.PI/2
+}
+
 export function draw(){renderer.render(scene,cam)}
 export function show(s,click){
  world.clear();marks=[];cars=new Map();bays=[];crowd=[]
  let ui=document.querySelector('#controls');ui.replaceChildren()
  unit=9.6/s.size
- box(world,'#f9dfaa',0,-.2,-5.79,11.55,.4,1.38)
+ plaza()
  box(world,road,0,-.21,-3.99,11.55,.4,2.03)
  box(world,'#e4e2cd',0,-.20,2.09,10.08,.35,9.98)
  box(world,road,0,-.09,2.09,9.7,.18,9.7)
@@ -87,7 +135,10 @@ export function show(s,click){
   ball(world,i%2?'#4bb078':'#6cbe6d',x,.32,z,.37,.45,.37)
   ball(world,'#9ad479',x-.09,.59,z,.22,.24,.22)
  }
- s.queue.slice(0,s.n>=61?8:15).forEach((v,i)=>crowd.push(person(v,qx(i))))
+ const limit=s.n>=61?8:seats
+ s.queue.slice(0,limit).forEach((v,i)=>{
+  const obj=person(v,0);lineup(obj,i,limit);crowd.push(obj)
+ })
  s.bays.forEach((v,i)=>{
   let x=place(i,s.bays.length)
   for(let j of [-1,1])box(world,trim,x+j*.64,.005,-4,.036,.01,1.52)
@@ -103,12 +154,12 @@ export function show(s,click){
   const locked=s.cars.find(w=>w.id===v.lock),key=s.cars.find(w=>w.lock===v.id)
   let str=v.ice>s.moves.length?'❄'+(v.ice-s.moves.length):locked?'L'+v.lock:key?'K'+v.id:m?'?':String(v.cap)
   let arrow=['→','↓','←','↑'][v.d]
-  let t=tag(g,arrow+str,0,.76,0,Math.max(.75,.54/unit),Math.max(.38,.31/unit),locked||key?'#ffe16b':'white')
+  let t=tag(g,arrow+str,0,.76,0,Math.min(.96,Math.max(.75,.54/unit)),Math.min(.63,Math.max(.38,.31/unit)),locked||key?'#ffe16b':'white')
   g.userData.label=t
   const p=new T.Vector3(x,.46*unit,z).project(cam)
   const b=document.createElement('button')
   b.dataset.car=v.id;b.setAttribute('aria-label',(m?'神秘':names[v.color])+'车 '+arrow+' '+str)
-  const w=unit*(dx?v.len:1)/12*100,h=unit*(dz?v.len:1)*.842/12.8*100
+  const w=unit*(dx?v.len:1)/12*100,h=unit*(dz?v.len:1)*.842/16*100
   Object.assign(b.style,{left:((p.x+1)*50-w/2)+'%',top:((1-p.y)*50-h/2)+'%',width:w+'%',height:h+'%'})
   b.onclick=()=>click(v.id);ui.append(b)
  }
@@ -155,23 +206,29 @@ export async function drive(v,result,s,speed){
   if(e.full)loads.set(e.slot,k+3)
  })
  if(!times.length)return
- let walkers=result.events.map((e,i)=>crowd[i]||person(e.color,qx(i)))
+ const limit=s.n>=61?8:seats
+ const colors=result.events.map(e=>e.color).concat(s.queue.slice(0,limit))
+ const walkers=colors.map((color,i)=>crowd[i]||person(color,0))
  await tween((times.at(-1)+7)*85/speed,u=>{
   let tick=(times.at(-1)+7)*u
-  walkers.forEach((obj,i)=>{
-   let f=Math.max(0,Math.min(1,(tick-times[i])/3))
-   obj.visible=f<1
-   obj.position.set(qx(Math.max(0,i-times.reduce((sum,t)=>sum+Math.min(1,Math.max(0,tick-t)),0)))*(1-f)+place(result.events[i].slot,s.bays.length)*f,Math.abs(Math.sin(f*10))*.11,-5.76+1.76*f)
-   obj.rotation.z=Math.sin(f*12)*.14
-   obj.scale.setScalar(1.18*(1-.9*f**5))
-  })
   const shifted=times.reduce((sum,t)=>sum+Math.min(1,Math.max(0,tick-t)),0)
-  for(let i=times.length;i<crowd.length;i++)crowd[i].position.x=qx(i-shifted)
+  walkers.forEach((obj,i)=>{
+   if(i>=times.length||tick<times[i]){
+    lineup(obj,i-shifted,limit)
+    obj.rotation.z=.09*Math.sin(shifted*Math.PI*2)
+    return
+   }
+   const f=Math.min(1,(tick-times[i])/3)
+   obj.visible=f<1
+   obj.position.set(place(result.events[i].slot,s.bays.length)*f,Math.abs(Math.sin(f*10))*.11,-5.83+1.83*f)
+   obj.rotation.z=Math.sin(f*12)*.14
+   obj.scale.setScalar(1.38*(1-.9*f**5))
+  })
   for(const [i,t] of loads){
    let f=Math.max(0,Math.min(1,(tick-t)/4)),car=bays[i]
    car.position.x=place(i,s.bays.length)+f*f*13;car.position.z=-4-.6*f;car.rotation.y=Math.PI/2*(1-f)
   }
  })
 }
-function resize(){renderer.setSize(canvas.clientWidth,canvas.clientWidth*12.8/12,false);draw()}
-canvas.style.aspectRatio='12 / 12.8';window.addEventListener('resize',resize);resize()
+function resize(){renderer.setSize(canvas.clientWidth,canvas.clientWidth*16/12,false);draw()}
+canvas.style.aspectRatio='12 / 16';window.addEventListener('resize',resize);resize()

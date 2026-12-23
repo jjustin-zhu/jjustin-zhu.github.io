@@ -2,7 +2,7 @@
 <title>彩色车站 · Color Station</title><script defer src="assets/return.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e3f0ec;color:#173b43;font:15px system-ui,sans-serif}
-main{width:min(96vw,72svh,680px);margin:10px auto 25px}
+main{width:min(96vw,max(440px,53svh),680px);margin:10px auto 25px}
 header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:6px}
 h1{font-size:clamp(21px,3vh,31px);margin:0;letter-spacing:1px}
 small{font: bold 11px monospace;letter-spacing:2px;color:#387571}
@@ -20,12 +20,12 @@ canvas{display:block;width:100%;touch-action:manipulation}
 footer button{flex:1}#hint,#next{background:#12655f;color:white}
 #end{position:absolute;inset:0;display:grid;place-items:center;background:#10293280;text-align:center}#end>div{background:#fff8e8;padding:22px;border-radius:20px}
 [hidden]{display:none!important}h2{margin:0 0 16px}details{margin-top:18px;line-height:1.8;font-size:14px}summary{cursor:pointer}
-@media(max-width:480px){main{width:97vw}button,select{font-size:14px;padding:9px}.line{font-size:13px}}
+@media(max-width:480px){main{width:97vw}button,select{font-size:14px;padding:9px}.line{font-size:12px}}
 </style></head><body><main>
 <header><div><small>COLOR STATION</small><h1>彩色车站</h1></div><select id="level" aria-label="选择关卡"></select><button id="speed">1× 动画</button></header>
-<div class="line"><span id="front">正在准备车站…</span><span id="count"></span></div><progress id="bar"></progress>
+<div class="line"><span id="front">正在准备车站…</span><span id="stats"></span><span id="count"></span></div><progress id="bar"></progress>
 <div id="view"><canvas></canvas><div id="controls"></div><div hidden id="end"><div><h2></h2><button id="next"></button></div></div></div>
 <div id="feedback" role="status"></div>
 <footer><button id="undo">↶ 撤回</button><button id="hint">提示</button><button id="extra">＋ 车位</button><button id="reset">重玩</button></footer>
-<details><summary>怎么玩 · 特殊车辆</summary>点击车头箭头前方畅通的车辆。乘客从左到右依次登上同色车，满载后自动发车。车顶数字是座位数，站台显示已坐人数。预留空位给队首的颜色。<br>第 11 关起，雪花数字表示还要派几辆车才能解冻。第 21 关起，问号车在前方畅通后显色。第 41 关起，先派出标有 K 的车，解锁同编号的 L 车。第 61 关起只显示前 8 人。每关可临时加一个车位。进度自动保存在此浏览器。</details>
-</main><script type="module" src="station/play.js"></script></body></html>
+<details><summary>怎么玩 · 特殊车辆</summary>点击车头箭头前方畅通的车辆。乘客由远及近沿弯道走向金圈，依次登上同色车，满载后自动发车。车顶数字是座位数，站台显示已坐人数。预留空位给队首的颜色。<br>第 11 关起，雪花数字表示还要派几辆车才能解冻。第 21 关起，问号车在前方畅通后显色。第 41 关起，先派出标有 K 的车，解锁同编号的 L 车。第 61 关起只显示前 8 人。每关可临时加一个车位。进度自动保存在此浏览器。</details>
+</main><script type="module" src="station/play.js?v=2"></script></body></html>
