@@ -26,13 +26,7 @@ function tag(g,str,x,y,z,w,h,fg='#fff',bg='#193549'){
  if(!tags.has(k)){
   let b=document.createElement('canvas');b.width=256;b.height=128
   let c=b.getContext('2d');c.fillStyle=bg;c.beginPath();c.roundRect(0,0,256,128,32);c.fill()
-  c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';c.font='bold 92px sans-serif';const direction=['→','↓','←','↑'].indexOf(str)
-  if(direction<0)c.fillText(str,128,69,238)
-  else{
-   c.translate(128,64);c.scale(1.52,1);c.rotate(direction*Math.PI/2)
-   c.beginPath();c.moveTo(-54,-13);c.lineTo(6,-13);c.lineTo(6,-47)
-   c.lineTo(58,0);c.lineTo(6,47);c.lineTo(6,13);c.lineTo(-54,13);c.fill()
-  }
+  c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';c.font='bold 92px sans-serif';  c.fillText(str,128,69,238)
   let map=new T.CanvasTexture(b);map.colorSpace=T.SRGBColorSpace
   tags.set(k,new T.SpriteMaterial({map,depthTest:false}))
  }
@@ -64,46 +58,85 @@ function vehicle(v,mask=false){
   for(let i=-2;i<=2;i++)box(g,i%2?glass:'#849398',i*.106,.53,0,.106,.49,.87)
   for(let j of [-1,1])ball(g,glass,.48,.18,j*.4,.18,.18,.09)
  }
- for(let sign of [-1,1])box(g,'#fff',l/2-.24,.5,sign*.091,.31,.035,.095).rotation.y=sign*.72
+ // The hood and pale headlights mark the front, red lights mark the tail.
+ const top=v.model==='双层巴士'?1.08:.78
+ box(g,'#153347',l/2-.39,top,0,.27,.05,.72).rotation.z=-.16
+ box(g,'#8fcad6',l/2-.33,top+.025,0,.09,.032,.67)
+ for(const sign of [-1,1]){
+  box(g,'#fff7b5',l/2-.115,.54,.244*sign,.19,.074,.203)
+  box(g,'#81162d',-l/2+.118,.55,.248*sign,.2,.08,.215)
+  box(g,'#ff3432',-l/2+.118,.598,.248*sign,.13,.034,.148)
+ }
  return g
 }
-function person(color,x){
- const g=group(world,x,0,-5.76),h=paint[color]
- g.scale.setScalar(1.18)
- ball(g,'#abae96',.035,.02,0,.29,.02,.21)
- for(let i of [-1,1]){
-  ball(g,glass,i*.095,.12,0,.073,.13,.095)
-  ball(g,h,i*.176,.33,.02,.065,.13,.072)
+function person(color){
+ const g=group(world),h=paint[color],body=group(g),limbs=[]
+ ball(g,'#bfae85',0,.012,0,.235,.012,.15)
+ ball(body,h,0,.42,0,.163,.204,.13)
+ ball(body,h,0,.725,.025,.196,.2,.196)
+ for(const sign of [-1,1]){
+  const arm=group(body,.172*sign,.52,0),leg=group(body,.086*sign,.297,0)
+  ball(arm,h,0,-.117,0,.06,.16,.062)
+  ball(leg,h,0,-.085,0,.077,.113,.078)
+  const knee=group(leg,0,-.147,0)
+  ball(knee,h,0,-.062,0,.062,.088,.064)
+  ball(knee,glass,0,-.118,.037,.072,.048,.096)
+  limbs.push({arm,leg,knee,sign})
  }
- ball(g,h,0,.34,0,.17,.21,.16)
- const head=group(g,0,.55,.045);head.rotation.x=-.86
- ball(head,'#ffe0b4',0,0,0,.204,.21,.2)
- ball(head,h,0,.115,-.06,.23,.173,.218)
- ball(head,h,0,.118,.095,.226,.035,.15)
- for(let i of [-1,1])ball(head,glass,i*.072,.005,.189,.026,.038,.027)
+ g.userData={body,limbs}
  return g
+}
+// One stride per cycle. The trailing knee bends during the swing.
+function walk(g,phase,heading){
+ const {body,limbs}=g.userData
+ g.rotation.y=heading
+ const pace=reduced.matches?0:1
+ body.position.y=pace*(.018-.022*Math.cos(phase*2))
+ body.rotation.z=.065*Math.sin(phase)*pace
+ body.rotation.x=.095*pace
+ for(const {arm,leg,knee,sign} of limbs){
+  const swing=sign*Math.sin(phase)*pace
+  arm.rotation.x=.86*swing
+  arm.rotation.z=sign*.15
+  leg.rotation.x=-.69*swing-.12*pace
+  knee.rotation.x=pace*(.14+.85*Math.max(0,sign*Math.cos(phase)))
+ }
 }
 let cars,bays,crowd,unit,marks
 const place=(i,n)=>(i-(n-1)/2)*10.7/n
 const seats=8
-let angle=0,halo,moving=false,last=0
+let angle=0,halo,moving=false,last=0,entry=0,firstShow=true
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-function lineup(obj,i,limit){
- const t=angle-i*Math.PI*2/seats
+// At dispatch the lead rider lines up with the curb. New arrivals follow the path from behind.
+const approach=new T.CatmullRomCurve3([[0,-9.99],[1.6,-10.04],[3.3,-10.27],[5.9,-10.26],[7.1,-10.26]].map(([x,z])=>new T.Vector3(x,.08,z)))
+function lineup(obj,i,limit,offset=0){
+ const t=angle-i*Math.PI/4-offset
  obj.visible=i<limit
- obj.position.set(2.65*Math.sin(t),.08+.034*Math.abs(Math.sin(t*12)),-8+1.99*Math.cos(t))
- obj.scale.setScalar(1.38+.16*Math.cos(t))
- obj.rotation.z=.08*Math.sin(t*12)
+ if(!obj.visible)return
+ let heading
+ if(t< -Math.PI){
+  const u=Math.min(1,(-t-Math.PI)*2.5/approach.getLength())
+  obj.position.copy(approach.getPointAt(u))
+  const dir=approach.getTangentAt(u)
+  heading=Math.atan2(-dir.x,-dir.z)
+ }else{
+  obj.position.set(2.65*Math.sin(t),.08,-8+1.99*Math.cos(t))
+  heading=Math.atan2(2.65*Math.cos(t),-1.99*Math.sin(t))
+ }
+ obj.scale.setScalar(1.34+.085*(obj.position.z+8))
+ walk(obj,t*14,heading)
 }
 function rotate(){
- crowd.forEach((o,i)=>lineup(o,i,seats))
+ crowd.forEach((o,i)=>lineup(o,i,seats,entry))
  halo.visible=!!crowd.length
  if(crowd.length)halo.position.set(crowd[0].position.x,.08,crowd[0].position.z)
 }
 function idle(t){
  requestAnimationFrame(idle)
- if(moving||!crowd?.length||reduced.matches||t-last<42)return
- angle=(angle+Math.min(80,t-last)*.00048)%(2*Math.PI)
+ if(moving||!crowd?.length||reduced.matches||t-last<35)return
+ const dt=Math.min(75,t-last)/1000
+ if(entry>0)entry=Math.max(0,entry-dt*1.1)
+ else angle+=dt*.57
  last=t;rotate();draw()
 }
 requestAnimationFrame(idle)
@@ -113,6 +146,12 @@ function plaza(){
  box(world,'#8fcf9c',0,-.18,-8.3,12,.33,6.7)
  const lane=mesh(world,loop,'#fff1c1',0,.03,-8,2.65,1.99,1)
  lane.rotation.x=-Math.PI/2
+ for(let j=0;j<36;j++){
+  const point=approach.getPointAt(j/35),dir=approach.getTangentAt(j/35)
+  const yaw=Math.atan2(-dir.z,dir.x)
+  box(world,'#fff1c1',point.x,.016,point.z,.27,.03,1.32).rotation.y=yaw
+  for(const k of [-1,1])box(world,'#e0b879',point.x-dir.z*k*.68,.02,point.z+dir.x*k*.68,.26,.06,.075).rotation.y=yaw
+ }
  ball(world,'#48846c',0,.02,-8,1.83,.15,1.38)
  ball(world,'#f4e6c5',0,.12,-8,1.68,.13,1.25)
  ball(world,'#57cdda',0,.19,-8,1.49,.13,1.09)
@@ -124,6 +163,7 @@ function plaza(){
  ball(world,'#bdf8ff',0,.76,-8,.55,.12,.41)
  ball(world,'#ecffff',0,.97,-8,.12,.32,.12)
  for(let sign of [-1,1])for(let z of [-10.1,-8.85,-7.3,-5.95]){
+  if(sign===1&&z===-10.1)continue
   let x=sign*(4.44+.58*Math.sin(z*4))
   ball(world,'#5ba977',x,.03,z,.89,.12,.71)
   ball(world,'#208465',x,.4,z,.6,.65,.56)
@@ -146,6 +186,8 @@ function setLoad(g,f){
 }
 export function draw(){renderer.render(scene,cam)}
 export function show(s,click){
+ if(firstShow&&!reduced.matches)entry=2.55
+ firstShow=false
  moving=false;world.clear();marks=[];cars=new Map();bays=[];crowd=[]
  let ui=document.querySelector('#controls');ui.replaceChildren()
  unit=9.6/s.size
@@ -153,11 +195,6 @@ export function show(s,click){
  box(world,road,0,-.21,-3.99,11.55,.4,2.03)
  box(world,'#e4e2cd',0,-.20,2.09,10.08,.35,9.98)
  box(world,road,0,-.09,2.09,9.7,.18,9.7)
- for(let i=0;i<=s.size;i++){
-  const a=-4.8+i*unit
-  box(world,'#718296',a,.003,2.09,.018,.006,9.6)
-  box(world,'#718296',0,.003,a+2.09,9.6,.006,.018)
- }
  for(let side of [-1,1])for(let i=0;i<6;i++){
   let x=side*5.52,z=-2.15+i*1.61
   ball(world,'#579b77',x+.05,0,z,.38,.03,.38)
@@ -166,7 +203,7 @@ export function show(s,click){
  }
  const limit=s.n>=61?5:seats
  s.queue.slice(0,limit).forEach((v,i)=>{
-  const obj=person(v,0);lineup(obj,i,limit);crowd.push(obj)
+  const obj=person(v);lineup(obj,i,limit);crowd.push(obj)
  })
  rotate()
  s.bays.forEach((v,i)=>{
@@ -179,20 +216,19 @@ export function show(s,click){
  for(let v of s.cars){
   const [dx,dz]=dirs[v.d],m=hidden(s,v),g=vehicle(v,m)
   const x=(v.x+.5+dx*(v.len-1)/2)*unit-4.8,z=(v.y+.5+dz*(v.len-1)/2)*unit-4.8+2.09
-  g.position.set(x,0,z);g.rotation.y=-v.d*Math.PI/2;g.scale.setScalar(unit*.8)
+  g.position.set(x,0,z);g.rotation.y=-v.d*Math.PI/2;g.scale.setScalar(unit*.68)
   cars.set(v.id,g)
   const locked=s.cars.find(w=>w.id===v.lock),key=s.cars.find(w=>w.lock===v.id)
   const pair=id=>String.fromCharCode(65+Math.floor(id/8))
   let str=v.ice>s.moves.length?'❄':locked?'L'+pair(v.lock):key?'K'+pair(v.id):m?'?':''
-  let arrow=['→','↓','←','↑'][v.d]
-  let t=tag(g,arrow+str,0,.83,0,str?1.22:.94,.65,locked||key?'#ffe16b':'white')
-  if(!str)t.position.y=.78
+  let direction=['向右','向下','向左','向上'][v.d]
+  let t=str?tag(g,str,0,.83,0,1,.58,locked||key?'#ffe16b':'white'):null
   g.userData.label=t
-  const p=new T.Vector3(x,.37*unit,z).project(cam)
+  const p=new T.Vector3(x,.32*unit,z).project(cam)
   const b=document.createElement('button')
   b.dataset.car=v.id
   b.title=(m?'神秘车辆':names[v.color]+(v.model||'车'))+(v.ice>s.moves.length?' · 冰封':'')
-  b.setAttribute('aria-label',(m?'神秘':names[v.color])+'车 '+arrow+' '+str)
+  b.setAttribute('aria-label',(m?'神秘':names[v.color])+'车 '+direction+' '+str)
   const w=unit*(dx?v.len:1)/12*100,h=unit*(dz?v.len:1)*.842/16*100
   Object.assign(b.style,{left:((p.x+1)*50-w/2)+'%',top:((1-p.y)*50-h/2)+'%',width:w+'%',height:h+'%'})
   b.onclick=()=>click(v.id);ui.append(b)
@@ -213,8 +249,9 @@ export async function bump(v){
 export async function drive(v,result,s,speed){
  const g=cars.get(v.id),[dx,dz]=dirs[v.d],start=g.position.clone()
  moving=true
- const startAngle=angle
- g.userData.label.visible=false
+ const startAngle=angle-entry
+ entry=0
+ if(g.userData.label)g.userData.label.visible=false
  const dest=place(result.slot,s.bays.length)
  marks[result.slot].visible=false
  // Follow the outbound lane to the curb, then turn along the transfer lane.
@@ -228,15 +265,14 @@ export async function drive(v,result,s,speed){
  const path=new T.CatmullRomCurve3(points,false,'catmullrom',.16)
  await tween((520+path.getLength()*22)/speed,u=>{
   const f=u*u*(3-2*u),dir=path.getTangentAt(f)
-  angle=startAngle+((startAngle>Math.PI?2*Math.PI:0)-startAngle)*f
+  angle=startAngle+.5*f
   rotate()
   g.position.copy(path.getPointAt(f))
   g.rotation.y=-Math.atan2(dir.z,dir.x)
   const a=Math.min(1,f*5),b=Math.max(0,1-(1-f)*6)
   const k=Math.min(.66,1.22/v.len)
-  g.scale.set(unit*.8*(1-a)+k*(a-b)+b*1.6/(v.len-.15),unit*.8*(1-a)+.7*a+.1*b,unit*.8*(1-a)+.62*a+.38*b)
+  g.scale.set(unit*.68*(1-a)+k*(a-b)+b*1.6/(v.len-.15),unit*.68*(1-a)+.7*a+.1*b,unit*.68*(1-a)+.62*a+.38*b)
  })
- angle=0
  bays[result.slot]=g
  meter(g,0)
  const times=[],loads=new Map()
@@ -246,9 +282,10 @@ export async function drive(v,result,s,speed){
   if(e.full)loads.set(e.slot,k+3)
  })
  if(!times.length)return
+ const launch=angle
  const limit=s.n>=61?5:seats
  const colors=result.events.map(e=>e.color).concat(s.queue.slice(0,limit))
- const walkers=colors.map((color,i)=>crowd[i]||person(color,0))
+ const walkers=colors.map((color,i)=>crowd[i]||person(color))
  const oldLoads=bays.map(b=>b?.userData.fill.scale.x||0)
  const sizes=bays.map((b,i)=>b?result.events.filter(e=>e.slot===i).length:0)
  const remaining=s.bays.map(b=>b?(b.cap-b.load)/b.cap:0)
@@ -259,15 +296,22 @@ export async function drive(v,result,s,speed){
   const boarded=bays.map(()=>0)
   walkers.forEach((obj,i)=>{
    if(i>=times.length||tick<times[i]){
-    lineup(obj,i-shifted,limit)
-    obj.rotation.z=.09*Math.sin(shifted*Math.PI*2)
+    // Keep the waiting group on its current arc. Incoming riders enter from the rear.
+    lineup(obj,i-shifted,limit,i>=limit?launch:0)
+
     return
    }
    const f=Math.min(1,(tick-times[i])/3)
    if(f===1)boarded[result.events[i].slot]++
    obj.visible=f<1
-   obj.position.set(place(result.events[i].slot,s.bays.length)*f,Math.abs(Math.sin(f*10))*.11,-6.01+2.01*f)
-   obj.rotation.z=Math.sin(f*12)*.14
+   const target=place(result.events[i].slot,s.bays.length)
+   const arc=i<limit?launch%(2*Math.PI):0
+   const theta=arc>Math.PI?arc-2*Math.PI:arc
+   const turn=Math.min(.65,Math.abs(theta)*.4)
+   const a=theta*(1-Math.min(1,f/(turn||1)))
+   const progress=Math.max(0,(f-turn)/(1-turn))
+   obj.position.set(2.65*Math.sin(a)+target*progress,.09,-8+1.99*Math.cos(a)+2.01*progress)
+   walk(obj,f*12,progress?Math.atan2(target,2):Math.atan2(-Math.cos(a)*Math.sign(theta),Math.sin(a)*Math.sign(theta)))
    obj.scale.setScalar(1.38*(1-.9*f**5))
   })
   bays.forEach((b,i)=>{
@@ -280,6 +324,7 @@ export async function drive(v,result,s,speed){
    car.position.x=place(i,s.bays.length)+f*f*13;car.position.z=-4-.6*f;car.rotation.y=Math.PI/2*(1-f)
   }
  })
+ if(times.length>=limit)angle=0
 }
 function resize(){renderer.setSize(canvas.clientWidth,canvas.clientWidth*16/12,false);draw()}
 canvas.style.aspectRatio='12 / 16';window.addEventListener('resize',resize);resize()
