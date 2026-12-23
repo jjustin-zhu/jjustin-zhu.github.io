@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import {level,send,outcome,cells,reason,replay,hint} from '../station/rules.js'
 for(let i=1;i<=100;i++){
- const old=level(i,true)
+ const old=level(i,true), previous=level(i,2)
  const s=level(i),tiles=s.cars.flatMap(cells).map(String)
  assert(s.size>old.size&&s.cars.length>old.cars.length)
+ assert(s.total>previous.total)
+ send(previous,0)
+ assert.deepEqual(replay(i,[0],2),previous)
  assert.equal(new Set(tiles).size,tiles.length)
  assert.equal(hint(s),0)
  assert.equal(s.total,s.cars.reduce((k,v)=>k+v.cap,0))

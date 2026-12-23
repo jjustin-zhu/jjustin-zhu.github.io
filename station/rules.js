@@ -16,17 +16,18 @@ export function reason(s,v){
 }
 export const hidden=(s,v)=>v.secret&&blockers(v,s.cars).length>0
 export function level(n,legacy=false){
+ const first=legacy===true
  let seed=81421+n*967
  const rand=k=>{seed=seed*16807%2147483647;return Math.floor(seed*k/2147483647)}
  const [start,min,max,colors,slots]=[[1,6,10,3,6],[11,10,15,4,5],[21,15,20,5,5],[41,20,30,6,5],[61,30,40,7,4],[81,40,50,8,4]].reverse().find(t=>n>=t[0])
  const original=min+Math.round((max-min)*(n-start)/(start<21?9:19))
- const total=legacy?original:original+Math.round(8+n*.12)
- let size=legacy?Math.max(6,Math.ceil(Math.sqrt(original*(n<11?3.9:4.8)))):Math.max(9,Math.ceil(Math.sqrt(total*5.3)))
+ const total=first?original:original+Math.round(8+n*.12)
+ let size=first?Math.max(6,Math.ceil(Math.sqrt(original*(n<11?3.9:4.8)))):Math.max(9,Math.ceil(Math.sqrt(total*5.3)))
  const cars=[],taken=new Set()
  for(let id=total-1;id>=0;id--){
   let picks=[]
   for(let t=0;t<180;t++){
-   const len=t>115?2:2+rand(n<=5?1:n<=15?2:n<=30?3:4)
+   const len=t>115?2:2+rand(legacy?(n<=5?1:n<=15?2:n<=30?3:4):(n<6?3:4))
    const v={id,len,cap:[0,0,4,6,8,12][len],x:rand(size),y:rand(size),d:rand(4),color:id<colors?id:rand(colors)}
    const tiles=cells(v)
    if(tiles.some(([x,y])=>Math.min(x,y)<0||Math.max(x,y)>=size||taken.has(x+','+y))||blockers(v,cars).length)continue
@@ -41,17 +42,24 @@ export function level(n,legacy=false){
  // Shuffle colors independently of the exit order.
  const palette=Array.from({length:colors},(_,i)=>i)
  for(let i=colors-1;i;i--){let j=rand(i+1);[palette[i],palette[j]]=[palette[j],palette[i]]}
- if(legacy&&n===1){const start=[[2,1,3],[4,3,0],[2,3,0],[1,1,2],[3,5,3],[5,1,2]];cars.forEach((v,i)=>{[v.x,v.y,v.d]=start[i]})}
+ if(first&&n===1){const start=[[2,1,3],[4,3,0],[2,3,0],[1,1,2],[3,5,3],[5,1,2]];cars.forEach((v,i)=>{[v.x,v.y,v.d]=start[i]})}
  const queue=[],open=[]
  for(const v of cars){
   v.color=palette[v.color]
   if(n>=11&&v.id%7===3)v.ice=Math.min(5,v.id)
   else if(n>=41&&v.id%8===6){v.lock=v.id-2;cars[v.lock].key=true}
   else if(n>=21&&v.id%4===1&&!v.key)v.secret=true
+  if(!legacy){
+   const variants={2:[['轿车',6],['越野车',8],['敞篷车',5]],3:[['面包车',12],['接驳车',16]],4:[['观光巴士',24],['双层巴士',32]],5:[['铰接大巴',48]]}
+   const models=variants[v.len]
+   const [model,capacity]=models[(v.id+n)%models.length]
+   v.model=model
+   v.cap=capacity
+  }
   open.push({c:v.color,left:v.cap})
   if(open.length===Math.min(slots-1,2+Math.floor(n/25))||v===cars.at(-1)){
    while(open.length){
-    const k=rand(open.length),a=open[k],batch=Math.min(a.left,1+rand(3))
+    const k=rand(open.length),a=open[k],batch=Math.min(a.left,legacy?1+rand(3):4+rand(7))
     for(let j=0;j<batch;j++)queue.push(a.c)
     a.left-=batch;if(!a.left)open.splice(k,1)
    }

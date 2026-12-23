@@ -1,9 +1,9 @@
-import {level,send,replay,reason,outcome,hint} from './rules.js?v=2'
-import {show,bump,drive,names} from './scene.js?v=2'
+import {level,send,replay,reason,outcome,hint} from './rules.js?v=3'
+import {show,bump,drive,names} from './scene.js?v=3'
 const $=id=>document.getElementById(id)
 let s,unlocked=1,finished=0,busy=false,fast=0,extra=false
 let legacy=false
-const key='colorStation-v2'
+const key='colorStation-v3'
 function save(){
  try{localStorage.setItem(key,JSON.stringify({legacy,unlocked,finished,n:s.n,moves:s.moves,extra,fast}))}catch{}
 }
@@ -50,7 +50,7 @@ async function click(id){
   finished=Math.max(finished,s.n);unlocked=Math.min(100,finished+1)
  }
  save()
- $('feedback').textContent=names[v.color]+'车前往 '+(result.slot+1)+' 号位 · '+v.cap+' 座'
+ $('feedback').textContent=names[v.color]+(v.model||'车')+'前往 '+(result.slot+1)+' 号位 · '+v.cap+' 座'
  try{await drive(v,result,s,fast?3:1)}finally{render()}
 }
 $('reset').onclick=()=>start(s.n)
@@ -66,8 +66,9 @@ $('hint').onclick=()=>{
 }
 try{
  const current=localStorage.getItem(key)
- const data=JSON.parse(current||localStorage.getItem('colorStation-v1'))
- legacy=current?!!data?.legacy:!!data?.moves?.length
+ const previous=localStorage.getItem('colorStation-v2')
+ const data=JSON.parse(current||previous||localStorage.getItem('colorStation-v1'))
+ legacy=current?data?.legacy:(data?.moves?.length?(previous&&!data.legacy?2:true):false)
  if(data){({extra,fast,unlocked,finished}=data);restore(data.n,data.moves)}
 }catch{extra=false}
 if(!s)s=level(1)
