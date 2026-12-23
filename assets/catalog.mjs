@@ -1,4 +1,5 @@
 export const games = [
+  {id:"station",title:"Color Station",name:"彩色车站",genre:"Puzzle",players:1,description:"Free the cars in a crowded lot and match each rider to a seat across 100 three-dimensional puzzles."},
   {id:'bloom', title:'Bloom Drop', name:'花落', genre:'Puzzle', players:1,
    description:'Rotate falling flowers to fill rows, chain matching colors or take on 100 obstacle puzzles.'},
   {id:'color-war', title:'Color War', name:'颜色战争', genre:'Strategy', players:2,
