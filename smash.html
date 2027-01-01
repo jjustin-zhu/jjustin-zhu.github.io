@@ -7,10 +7,12 @@ nav{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px}nav a{flex:auto;paddi
 main{max-width:1390px;padding:15px 3%}.hero{padding:16px 24px}h1{font-size:24px;margin:5px 0}.hero b{font-size:18px}#rail{overflow:auto}#tree{position:relative;width:1190px;height:1040px;background:#131928;border-radius:12px}#tree>*{position:absolute}#tree strong{left:12px}#tree button{padding:0}.game{height:54px;background:#29344b;border:1px solid #43516a;border-radius:8px;overflow:hidden;text-align:left;font-size:13px}.game span{display:flex;align-items:center;padding:0 8px;height:26px;gap:7px}.game span+span{border-top:1px solid #ffffff14}.game u{color:#98aac6;text-decoration:none;font-size:11px}.game em{margin-left:auto}.game .victor{background:#394c37;color:#d3ff89}.game.waiting{background:#1b2334;border-style:dashed}.game.ready:hover,.game.played:hover{border-color:#caff65}.swap{background:transparent;color:#c2cfeb;font-size:12px;height:25px}.pass,.cup{text-align:center;line-height:30px;color:#b9c9df;border:1px dashed #61718a;border-radius:8px;font-size:12px}.cup{background:#433626;color:#ffd987;font-size:16px;border:1px solid #906e3c;line-height:55px}dialog{background:#1f293c;border:1px solid #46526a;color:white;border-radius:18px;width:min(380px,95vw);padding:22px}dialog::backdrop{background:#0009}dialog .line{margin-bottom:20px}dialog .go{margin-top:12px}#page #bs{width:68px}#page{padding:10px}@media(max-width:960px){nav{grid-template-columns:repeat(5,1fr)}}@media(max-width:600px){#page #kind{max-width:56%}#page #bs{width:55px}}
 #seedbar{padding:8px 10px 14px;border-top:1px solid #33394d}#seedbar b{font:600 15px system-ui}#seedbar button,.tieb button{font-size:13px;padding:6px 9px}#stand{color:#d5fc63}#strip{display:flex;gap:13px;white-space:nowrap;overflow:auto;padding-bottom:5px;font-size:13px}#strip em{font-size:11px}#pop:has(#leaders),#pop:has(#seededit){width:min(570px,94vw)}#pop a{color:#d5fc63}#leaders,#seededit{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#leaders div,.tieb{padding:8px;background:#141c2d;border-radius:7px}.tieb{margin-bottom:8px}#leaders em{display:inline-block;width:22px}#seededit select{margin:0;padding:6px}#seededit label{min-width:0}#pop h2{font-size:16px}
 [data-drag]{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-touch-callout:none}#strip{gap:6px;padding:3px 2px 11px}#strip span,#seededit label{background:#253247;border:1px solid #425471;border-radius:8px;padding:8px 10px;font-weight:600}#strip span:before,.game span[data-drag]:before{content:'⠿';font-size:12px;color:#8da1be;margin-right:4px}.game span[data-drag]{gap:4px;padding:0 5px}.game span[data-drag]:before{margin:0}#seededit label{color:#d5fc63}#strip span:hover,.game [data-drag]:hover{background:#34455e}.moving{opacity:.4}.target{background:#43562e!important;box-shadow:inset 0 0 0 2px #ccfb63}.ghost{position:fixed;pointer-events:none;z-index:99999;background:#d5fc63;color:#152312;transform:translate(-50%,-115%);box-shadow:0 8px 25px #0008;font-weight:700;border-radius:8px;padding:9px 15px}#strip{scrollbar-color:#586881 #182132;scrollbar-width:thin}
+#nav,.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}#nav button{flex:auto}#nav .active{background:#ccfa62;color:#152233}#page #grid{overflow:auto;max-height:63vh}#grid table{margin:0}#grid td:first-child,#grid th:first-child{position:sticky;left:0;background:#192235;z-index:1}#grid th{position:sticky;top:0;background:#29344b;z-index:2}#grid th:first-child{z-index:3}#grid button{padding:4px 8px}#grid small{display:block}#grid mark{color:#ffd082;background:none}#grid b{color:#ffd082}#grid .chosen{color:#caf959}#grid td:nth-child(2){text-align:center;min-width:45px}.track{display:inline-block;width:60px;height:6px;margin-right:7px;background:#354761;border-radius:6px}.track i{display:block;background:#98e1ac;height:100%;border-radius:6px}#range{margin:6px 0}#export{margin-left:auto}
 </style>
 <main><header><strong>全明星大乱斗　/　赛事中心</strong><div><button id="demo">查看模拟赛果</button> <button id="backup">导出备份</button> <button id="load">导入</button><input hidden type=file accept=".json" id=file></div></header><nav id="tabs"></nav>
 <div class=hero><small id=status></small><h1>全明星大乱斗 · 战队赛</h1><div id=totals></div></div>
 <select hidden id=filter></select><article></article><section id="page" hidden></section></main>
+<script src="smash-history.js"></script>
 <script>
 const $=id=>document.getElementById(id),teams='魔王 ii 枪法 装甲 卡比 公主 光暗 村民 像素 林克 父子 银河战士 恶魔城 星际 剑士 马力欧 宝可梦 拳击'.split(' '),key='smash-stats-v3'
 let db={cups:[],events:[]},original,year="",cup="",data=[],mock=false,edit=-1,real=[],canSave=true
@@ -480,6 +482,7 @@ function editor(j=-1){
  if(db.cups.some((t,k)=>k!==j&&t.name===v.name&&t.year===v.year))return alert('该赛年已有同名赛事，请修改原记录。')
  cup=j<0?db.cups.length:j;db.cups[cup]=v;year=v.year;persist()}
 }
+let requestedStage=null
 function route(){
  const n=Math.max(0,paths.indexOf(location.hash.slice(1)))
  $('tabs').innerHTML=labels.map((t,i)=>'<a class="'+(i===n?'active':'')+'" href="#'+paths[i]+'">'+t+'</a>').join('')
@@ -488,7 +491,7 @@ function route(){
  if(n===8){tree=true;return rulebook()}
  if(!n&&tree)return showDraw()
  if(!n)return board()
- $('totals').innerHTML='<span><b>18</b> 战队</span><span><b>'+data.length+'</b> 大场</span><span><b>'+db.cups.length+'</b> 赛事结算</span>'
+ $('totals').innerHTML='<span><b>18</b> 战队</span><span><b>'+data.length+'</b> 条比分</span><span><b>'+db.cups.length+'</b> 赛事结算</span>'
  const years=[...new Set(db.cups.map(c=>c.year))].sort().reverse()
  if(!years.includes(year))year=years[0]||''
  if(cup===''||!db.cups[cup])cup=db.cups.length-1
@@ -503,16 +506,13 @@ function route(){
  if(all.length){$('scope').onchange=e=>{if(single)cup=+e.target.value;else year=years[e.target.value];route()}
  if(single){$('rev').onclick=()=>editor(cup);$('remove').onclick=()=>{if(confirm('删除该赛事的积分和冠军记录？')){all.splice(cup,1);cup='';persist()}}}}
  }
- if(n===3)page.innerHTML+=done.length?table(['赛年','赛事','冠军'],done.slice().reverse().map(c=>[esc(c.year),esc(c.name),badge(c.winner)])):'<p>暂无冠军。可通过赛事结算登记。</p>'
- if(n===4){
- const matches=$('filter').value
- page.innerHTML+='<p>对阵表比分自动同步，轮空不计场次。小局胜率按赢下的小局数计算，大场胜率按获胜场次除以总场次计算，含平局。按小局胜率排序。</p><select id=range>'+$('filter').innerHTML+'</select>'
- page.innerHTML+=rank(['大场胜/平/负','大场胜率','小局胜/负','小局胜率'],teams.map((_,i)=>{let w=0,l=0,a=0,b=0,d=0;for(let m of data){if(matches!=='*'&&matches!=='@'+m.stage||m.a!==i&&m.b!==i)continue;let [x,y]=m.a===i?[m.x,m.y]:[m.y,m.x];w+=x;l+=y;if(x>y)a++;else if(x<y)b++;else d++}return {i,value:w+l?w/(w+l):null,cells:[[a,d,b].join(' / '),percent(a,a+b+d),w+' / '+l,percent(w,w+l)]}}))
- $('range').value=matches;$('range').onchange=e=>{$('filter').value=e.target.value;render()}
+ if(n===3||n===4){
+ $('totals').innerHTML='<span><b>91</b> 届冠军</span><span><b>18</b> 战队</span><span><b>153</b> 组对阵</span><span><b>4,353</b> 历史小局</span><span><b>+'+data.reduce((sum,m)=>sum+m.x+m.y,0)+'</b> 本机小局</span>'
+ return archive(n===3?6:0)
  }
- if(n===5)page.innerHTML+='<p>暂按夺冠次数 ÷ 参赛次数统计。仅计已决出冠军且该队填有积分的赛事。</p>'+rank(['参赛','夺冠','转化率'],teams.map((_,i)=>{let a=done.filter(c=>c.pts[i]!=null).length,b=done.filter(c=>c.winner===i).length;return {i,value:a?b/a:null,cells:[a,b,percent(b,a)]}}))
+ if(n===5)page.innerHTML+='<p>暂按夺冠次数 ÷ 参赛次数统计。仅计本机已决出冠军且该队填有积分的赛事。</p>'+rank(['参赛','夺冠','转化率'],teams.map((_,i)=>{let a=done.filter(c=>c.pts[i]!=null).length,b=done.filter(c=>c.winner===i).length;return {i,value:a?b/a:null,cells:[a,b,percent(b,a)]}}))
  if(n===6){
- page.innerHTML+='<p>根据所有比赛和赛事结算自动更新，保留并列纪录。</p>'
+ page.innerHTML+='<p>根据本机比赛和赛事结算自动更新，保留并列纪录。</p>'
  function record(title,values){let max=Math.max(...values);page.innerHTML+='<div class=entry>'+title+'　<b>'+(max>0?max+'　'+teams.filter((_,i)=>values[i]===max).join('、'):'暂无')+'</b></div>'}
  record('最多冠军',teams.map((_,i)=>done.filter(c=>c.winner===i).length))
  record('单场最大净胜局',teams.map((_,i)=>data.reduce((v,m)=>Math.max(v,m.a===i?m.x-m.y:m.b===i?m.y-m.x:0),0)))
@@ -529,3 +529,4 @@ window.onhashchange=()=>{if($('pop')?.open)$('pop').close();reset();route()}
 if(!location.hash)history.replaceState(null,"","#matches")
 render()
 </script></html>
+
